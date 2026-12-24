@@ -170,6 +170,37 @@ test("a chosen video is sent only after opting in", async ({ page }) => {
   await expect(again).toBeVisible();
 });
 
+test("a lost answer does not create a second session", async ({ page }) => {
+  await setKeepVideos(page, false);
+  const keys: (string | undefined)[] = [];
+  await page.route("**/api/v1/sessions", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (keys.length > 1) return route.continue();
+    // The server creates the session, but the browser never hears about it.
+    expect((await route.fetch()).status()).toBe(201);
+    return route.abort("connectionreset");
+  });
+  await signIn(page);
+  const goal = `Lost answer ${Date.now()}`;
+  await page.getByLabel(/work on/).fill(goal);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  const clip = await makeClip(page, 1);
+  await file.setInputFiles(clip);
+  await expect(page.getByRole("alert")).toContainText("Could not reach the server.");
+  await file.setInputFiles(clip);
+  await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
+  await page.getByRole("button", { name: "Finish practice" }).click();
+  await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  const list = await page.request.get("/api/v1/sessions", { headers: headersFor() });
+  const { items } = (await list.json()) as { items: { goal: string | null; status: string }[] };
+  expect(items.filter((s) => s.goal === goal).map((s) => s.status)).toEqual(["completed"]);
+});
+
 test("settings are kept and goals are suggested in practice", async ({ page }) => {
   await page.request.patch("/api/v1/users/me/profile", {
     headers: headersFor(),

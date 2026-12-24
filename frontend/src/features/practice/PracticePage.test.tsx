@@ -121,11 +121,10 @@ test("records, reviews, repeats and finishes", async () => {
   expect(screen.getByRole("status")).toHaveTextContent(String(COUNTDOWN_S));
   expect(api.startAttempt).not.toHaveBeenCalled();
   await advance(COUNTDOWN_S);
-  expect(api.createSession).toHaveBeenCalledWith({
-    mode: "technique_lab",
-    technique_id: "plie-id",
-    goal: "Heels down",
-  });
+  expect(api.createSession).toHaveBeenCalledWith(
+    { mode: "technique_lab", technique_id: "plie-id", goal: "Heels down" },
+    expect.stringMatching(/^[0-9a-f-]{36}$/),
+  );
   await advance(3);
   expect(screen.getByRole("timer")).toHaveTextContent("0:03");
 
@@ -318,6 +317,22 @@ test("a refused file is explained and creates no attempt", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("Too long.");
   expect(api.createSession).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Choose a video from this device")).toBeEnabled();
+});
+
+test("trying again repeats the key, and a changed goal gets a new one", async () => {
+  const lost = new ApiError("NETWORK_ERROR", "No connection.", true);
+  api.createSession.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+  open();
+  await advance(0);
+  await choose();
+  expect(screen.getByRole("alert")).toHaveTextContent("No connection.");
+  await choose();
+  fireEvent.change(screen.getByLabelText(/work on/), { target: { value: "Balance" } });
+  await choose();
+  const [first, second, third] = api.createSession.mock.calls.map((call) => call[1] as string);
+  expect(second).toBe(first);
+  expect(third).not.toBe(first);
+  expect(screen.getByRole("status")).toHaveTextContent("Attempt 1 noted");
 });
 
 test("with keeping turned on, a video is sent and can be deleted", async () => {

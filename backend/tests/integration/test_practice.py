@@ -151,6 +151,81 @@ def test_simultaneous_starts_create_one_attempt(
     engine.dispose()
 
 
+def plie_session(client: TestClient, **changes: object) -> dict[str, object]:
+    plie = client.get("/api/v1/techniques").json()["items"][0]["id"]
+    return {"mode": "technique_lab", "technique_id": plie, "goal": "Balance", **changes}
+
+
+def test_repeated_create_returns_the_first_session(client: TestClient) -> None:
+    url = "/api/v1/sessions"
+    headers = ALICE | {"Idempotency-Key": str(uuid.uuid4())}
+    body = plie_session(client)
+    first = client.post(url, headers=headers, json=body)
+    assert first.status_code == 201
+    again = client.post(url, headers=headers, json=body)
+    assert (again.status_code, again.json()) == (201, first.json())
+
+    # The same key with another request is a client bug, not a repeat.
+    changed = client.post(url, headers=headers, json=plie_session(client, goal="Turnout"))
+    assert (changed.status_code, error_code(changed)) == (422, "IDEMPOTENCY_KEY_REUSED")
+    assert client.get(f"{url}/{first.json()['id']}", headers=ALICE).json() == first.json()
+
+    # A late repeat finds the session as it is now.
+    client.post(f"{url}/{first.json()['id']}/attempts", headers=ALICE, json=CAMERA)
+    late = client.post(url, headers=headers, json=body).json()
+    assert (late["id"], late["status"]) == (first.json()["id"], "active")
+    assert len(client.get(url, headers=ALICE).json()["items"]) == 1
+
+
+def test_create_without_a_shared_key_makes_separate_sessions(client: TestClient) -> None:
+    url = "/api/v1/sessions"
+    body = plie_session(client)
+    key = {"Idempotency-Key": str(uuid.uuid4())}
+    bob = sign_in("bob")
+    different = [
+        ALICE,
+        ALICE,
+        ALICE | key,
+        bob | key,
+        ALICE | {"Idempotency-Key": str(uuid.uuid4())},
+    ]
+    ids = {client.post(url, headers=headers, json=body).json()["id"] for headers in different}
+    assert len(ids) == 5
+    assert len(client.get(url, headers=bob).json()["items"]) == 1
+    bad = client.post(url, headers=ALICE | {"Idempotency-Key": "not-a-uuid"}, json=body)
+    assert (bad.status_code, error_code(bad)) == (422, "VALIDATION_ERROR")
+
+
+def test_simultaneous_repeats_create_one_session(
+    client: TestClient, migrated_database: str
+) -> None:
+    user_id = client.get("/api/v1/users/me", headers=ALICE).json()["id"]
+    body = plie_session(client)
+    key = str(uuid.uuid4())
+    headers = ALICE | {"Idempotency-Key": key}
+    engine = create_engine(migrated_database)
+    with ThreadPoolExecutor(2) as pool, engine.connect() as rival, engine.connect() as watcher:
+        # An unfinished insert with this key makes both requests wait at the same point.
+        rival.execute(
+            text(
+                "INSERT INTO practice_sessions (user_id, mode, technique_id, idempotency_key)"
+                " VALUES (:user, 'technique_lab', :technique, :key)"
+            ),
+            {"user": user_id, "technique": body["technique_id"], "key": key},
+        )
+        requests = [
+            pool.submit(client.post, "/api/v1/sessions", headers=headers, json=body)
+            for _ in range(2)
+        ]
+        wait_until_blocked(watcher.execution_options(isolation_level="AUTOCOMMIT"), 2)
+        rival.rollback()
+        answers = [request.result() for request in requests]
+    engine.dispose()
+    assert [answer.status_code for answer in answers] == [201, 201]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert len(client.get("/api/v1/sessions", headers=ALICE).json()["items"]) == 1
+
+
 def test_delete_removes_the_session_and_its_attempts(
     client: TestClient, new_session: SessionFactory, migrated_database: str
 ) -> None:

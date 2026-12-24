@@ -19,7 +19,7 @@
 |---|---|
 | `users` | One row per issuer and subject. No email or name is stored. |
 | `dancer_profiles` | One per user. Both retention choices are off by default. |
-| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
+| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. A user's `idempotency_key` is used once (migration `0004`). |
 | `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
 
 ### Kept videos (migration `0003`)
@@ -61,7 +61,6 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2, remaining | idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |

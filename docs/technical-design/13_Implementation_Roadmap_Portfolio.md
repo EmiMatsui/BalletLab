@@ -3,7 +3,7 @@
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in and idempotency keys remain |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -37,7 +37,7 @@
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
-| Idempotency keys for creating sessions | No |
+| Idempotency keys for creating sessions | Yes |
 
 ## Portfolio evidence
 

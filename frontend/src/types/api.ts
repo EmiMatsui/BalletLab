@@ -107,7 +107,10 @@ export interface paths {
         /** List Sessions */
         get: operations["list_sessions_api_v1_sessions_get"];
         put?: never;
-        /** Create Session */
+        /**
+         * Create Session
+         * @description Repeating a request with the same `Idempotency-Key` returns the first session.
+         */
         post: operations["create_session_api_v1_sessions_post"];
         delete?: never;
         options?: never;
@@ -1144,7 +1147,9 @@ export interface operations {
     create_session_api_v1_sessions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

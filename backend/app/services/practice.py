@@ -14,6 +14,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -29,11 +30,26 @@ def _session_not_found() -> ApiError:
     return ApiError(404, "SESSION_NOT_FOUND", "No practice session has this ID.")
 
 
-def create_session(db: Session, user_id: uuid.UUID, data: SessionCreate) -> PracticeSession:
+def create_session(
+    db: Session, user_id: uuid.UUID, data: SessionCreate, key: uuid.UUID | None
+) -> PracticeSession:
+    """Create a session, or return the one this user already created with this key."""
     if data.technique_id is not None and db.get(Technique, data.technique_id) is None:
         raise ApiError(422, "UNKNOWN_TECHNIQUE", "No technique has this ID.")
-    practice = PracticeSession(user_id=user_id, **data.model_dump())
-    db.add(practice)
+    wanted = data.model_dump()
+    new = insert(PracticeSession).values(user_id=user_id, idempotency_key=key, **wanted)
+    # One statement, so simultaneous repeats cannot both insert. The update changes
+    # nothing: it is there because DO NOTHING would not return the existing row.
+    practice = db.scalars(
+        new.on_conflict_do_update(
+            index_elements=["user_id", "idempotency_key"],
+            set_={"idempotency_key": new.excluded.idempotency_key},
+        ).returning(PracticeSession)
+    ).one()
+    if any(getattr(practice, name) != value for name, value in wanted.items()):
+        raise ApiError(
+            422, "IDEMPOTENCY_KEY_REUSED", "This key was already used for a different session."
+        )
     db.commit()
     return practice
 

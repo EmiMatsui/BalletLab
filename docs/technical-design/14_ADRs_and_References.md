@@ -36,6 +36,8 @@
 
 **ADR-17: Kept videos are fetched, then played.** A video element cannot send the sign-in token, and a token in the address would end up in logs and history. Cost: the whole video loads before it plays, up to 200 MB. Short-lived signed links would solve this if storage moves to a cloud service.
 
+**ADR-18: The idempotency key is a column on the session.** The specification lists an `idempotency_keys` table. That suits stored responses shared by many endpoints, but it needs expiry and cleanup. With one endpoint, a unique column does the job: the key and the session are saved together or not at all. Cost: each further endpoint needs its own column, and if the dancer changes the goal after a lost answer, the first, empty session remains.
+
 ## Open questions
 
 | # | Question | Needed by |

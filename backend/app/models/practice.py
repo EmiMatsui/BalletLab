@@ -31,6 +31,8 @@ class PracticeSession(Base):
         CheckConstraint(
             "(status IN ('completed', 'cancelled')) = (ended_at IS NOT NULL)", name="ended_at"
         ),
+        # Per user, so nobody can discover or collide with another user's key.
+        UniqueConstraint("user_id", "idempotency_key"),
         # Matches the one list query: a user's sessions, newest first.
         Index("ix_practice_sessions_newest", "user_id", text("created_at DESC"), text("id DESC")),
     )
@@ -40,6 +42,8 @@ class PracticeSession(Base):
     mode: Mapped[str] = mapped_column(String(32))
     technique_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("techniques.id"))
     goal: Mapped[str | None] = mapped_column(String(200))
+    # Chosen by the client, so a repeated request finds the session it already made.
+    idempotency_key: Mapped[uuid.UUID | None]
     status: Mapped[str] = mapped_column(String(16), server_default="created")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

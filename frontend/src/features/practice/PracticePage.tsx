@@ -56,6 +56,8 @@ export function PracticePage({ api, onSignedOut }: Props) {
     recording: Recording | null;
     attemptId: string | null;
     sessionId: string | null;
+    /** The session being created. Kept after a failure, when it may exist already. */
+    creating: { key: string; goal: string | null } | null;
     url: string | null;
     timer: number | undefined;
   }>({
@@ -64,6 +66,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
     recording: null,
     attemptId: null,
     sessionId: null,
+    creating: null,
     url: null,
     timer: undefined,
   });
@@ -169,12 +172,17 @@ export function PracticePage({ api, onSignedOut }: Props) {
   const startAttempt = async (source: Source) => {
     if (!held.current.sessionId) {
       const plie = (await getTechniques()).items.find((t) => t.slug === "plie");
-      const session = await api.createSession({
-        mode: "technique_lab",
-        technique_id: plie?.id,
-        goal: goal.trim() || null,
-      });
+      const wanted = goal.trim() || null;
+      // Trying again repeats the key. A changed goal is a new request, so it needs a new one.
+      if (held.current.creating?.goal !== wanted) {
+        held.current.creating = { key: crypto.randomUUID(), goal: wanted };
+      }
+      const session = await api.createSession(
+        { mode: "technique_lab", technique_id: plie?.id, goal: wanted },
+        held.current.creating.key,
+      );
       held.current.sessionId = session.id;
+      held.current.creating = null;
     }
     const attempt = await api.startAttempt(held.current.sessionId, source);
     held.current.attemptId = attempt.id;

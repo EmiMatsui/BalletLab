@@ -19,7 +19,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `GET /api/v1/users/me` | 200; creates the account on first use | |
 | `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
 | `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
-| `POST /api/v1/sessions` | 201 | 422 |
+| `POST /api/v1/sessions` | 201; accepts an `Idempotency-Key` | 422 |
 | `GET /api/v1/sessions/{id}` | 200 | 404 |
 | `PATCH /api/v1/sessions/{id}` | 200; completes or cancels | 404, 409 |
 | `DELETE /api/v1/sessions/{id}` | 204 | 404 |
@@ -37,6 +37,19 @@ Someone else's resource returns the same 404 as one that does not exist. Repeati
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
 
+## Repeating a request safely
+
+If the connection drops, the client cannot tell whether the session was created. It chooses a UUID before the first try and sends it as `Idempotency-Key` each time:
+
+| Request | Answer |
+|---|---|
+| New key | 201, a new session |
+| Same key, same body | 201, the first session as it is now |
+| Same key, different body | 422 `IDEMPOTENCY_KEY_REUSED` |
+| No key | 201, always a new session |
+
+Keys belong to one user. Deleting a session also forgets its key.
+
 ## Errors
 
 ```json
@@ -51,5 +64,5 @@ Clients branch on `code`, never on `message`. `retryable` tells the interface wh
 ## Proposed conventions
 
 - Creating server analysis returns 202. Creating a run that waits for a browser result returns 201.
-- Creation requests accept an `Idempotency-Key`, so a retry does not create a duplicate.
+- Creating a server analysis also accepts an `Idempotency-Key`.
 - Lists that can grow use cursor pagination. The technique catalog is small and is returned whole.

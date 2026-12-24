@@ -79,8 +79,13 @@ export function createUserApi(token: string) {
     });
   return {
     getMe: () => send<Schemas["UserOut"]>("GET", "/users/me"),
-    createSession: (body: Schemas["SessionCreate"]) =>
-      send<PracticeSession>("POST", "/sessions", body),
+    /** Repeating a call with the same key and body returns the first session. */
+    createSession: (body: Schemas["SessionCreate"], key: string) =>
+      request<PracticeSession>("/api/v1/sessions", {
+        method: "POST",
+        headers: { ...authorization, "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify(body),
+      }),
     completeSession: (id: string) =>
       send<PracticeSession>("PATCH", `/sessions/${id}`, { status: "completed" }),
     getProfile: () => send<Schemas["ProfileOut"]>("GET", "/users/me/profile"),

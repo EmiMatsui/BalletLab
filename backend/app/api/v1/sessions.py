@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 
 from app.core.auth import AUTH_ERRORS, CurrentUser
 from app.core.db import SessionDep
@@ -48,8 +48,14 @@ def list_sessions(
 
 
 @router.post("", status_code=201)
-def create_session(user: CurrentUser, db: SessionDep, data: SessionCreate) -> SessionOut:
-    return SessionOut.model_validate(practice.create_session(db, user.id, data))
+def create_session(
+    user: CurrentUser,
+    db: SessionDep,
+    data: SessionCreate,
+    idempotency_key: Annotated[uuid.UUID | None, Header()] = None,
+) -> SessionOut:
+    """Repeating a request with the same `Idempotency-Key` returns the first session."""
+    return SessionOut.model_validate(practice.create_session(db, user.id, data, idempotency_key))
 
 
 @router.get("/{session_id}", responses=NOT_FOUND)

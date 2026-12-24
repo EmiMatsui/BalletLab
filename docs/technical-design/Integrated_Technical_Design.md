@@ -299,7 +299,7 @@ The same history always gives the same recommendation. Reset and deletion remove
 |---|---|
 | `users` | One row per issuer and subject. No email or name is stored. |
 | `dancer_profiles` | One per user. Both retention choices are off by default. |
-| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
+| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. A user's `idempotency_key` is used once (migration `0004`). |
 | `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
 
 ### Kept videos (migration `0003`)
@@ -341,7 +341,6 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2, remaining | idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |
@@ -377,7 +376,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `GET /api/v1/users/me` | 200; creates the account on first use | |
 | `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
 | `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
-| `POST /api/v1/sessions` | 201 | 422 |
+| `POST /api/v1/sessions` | 201; accepts an `Idempotency-Key` | 422 |
 | `GET /api/v1/sessions/{id}` | 200 | 404 |
 | `PATCH /api/v1/sessions/{id}` | 200; completes or cancels | 404, 409 |
 | `DELETE /api/v1/sessions/{id}` | 204 | 404 |
@@ -395,6 +394,19 @@ Someone else's resource returns the same 404 as one that does not exist. Repeati
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
 
+## Repeating a request safely
+
+If the connection drops, the client cannot tell whether the session was created. It chooses a UUID before the first try and sends it as `Idempotency-Key` each time:
+
+| Request | Answer |
+|---|---|
+| New key | 201, a new session |
+| Same key, same body | 201, the first session as it is now |
+| Same key, different body | 422 `IDEMPOTENCY_KEY_REUSED` |
+| No key | 201, always a new session |
+
+Keys belong to one user. Deleting a session also forgets its key.
+
 ## Errors
 
 ```json
@@ -409,7 +421,7 @@ Clients branch on `code`, never on `message`. `retryable` tells the interface wh
 ## Proposed conventions
 
 - Creating server analysis returns 202. Creating a run that waits for a browser result returns 201.
-- Creation requests accept an `Idempotency-Key`, so a retry does not create a duplicate.
+- Creating a server analysis also accepts an `Idempotency-Key`.
 - Lists that can grow use cursor pagination. The technique catalog is small and is returned whole.
 
 # 8. Async processing and reliability
@@ -558,9 +570,9 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 | Layer | Tool | What it proves today |
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
-| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
+| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. At desktop and phone width, in Chrome only |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -576,7 +588,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 
 ## Deliberate breaks
 
-On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time.
+On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail.
 
 ## Evaluating movement analysis (proposed)
 
@@ -616,7 +628,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in and idempotency keys remain |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -650,7 +662,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
-| Idempotency keys for creating sessions | No |
+| Idempotency keys for creating sessions | Yes |
 
 ## Portfolio evidence
 
@@ -693,6 +705,8 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-16: PyAV checks videos in a separate process.** Only decoding shows that a file is a real video, and parsers have security bugs, so they are kept apart from the server. Cost: a larger image, and a short wait after each upload.
 
 **ADR-17: Kept videos are fetched, then played.** A video element cannot send the sign-in token, and a token in the address would end up in logs and history. Cost: the whole video loads before it plays, up to 200 MB. Short-lived signed links would solve this if storage moves to a cloud service.
+
+**ADR-18: The idempotency key is a column on the session.** The specification lists an `idempotency_keys` table. That suits stored responses shared by many endpoints, but it needs expiry and cleanup. With one endpoint, a unique column does the job: the key and the session are saved together or not at all. Cost: each further endpoint needs its own column, and if the dancer changes the goal after a lost answer, the first, empty session remains.
 
 ## Open questions
 
