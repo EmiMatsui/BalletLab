@@ -41,7 +41,7 @@ A FastAPI app takes two MP4 uploads, extracts MediaPipe poses from every second 
 | 15 | No authentication, and CORS allows every origin with credentials. | Read |
 | 16 | ChatGPT text and raw exception messages are inserted as HTML, which allows script injection and can leak internal details. | Read |
 | 17 | Dependencies are mostly unpinned. `dtw-python`, `jinja2` and the `savgol_filter` import are unused. There are no tests, CI or README. | Read |
-| 18 | About 143 MB of video is committed to a public repository. The footage looks like a captioned instructional video, and nothing records permission to publish it. | Files and thumbnails inspected; **rights unknown** |
+| 18 | About 143 MB of video is committed to a public repository. The footage looks like a captioned instructional video, and the owner has confirmed there is no permission to publish it. | Files and thumbnails inspected; confirmed by the owner |
 
 No API keys were found in a pattern search of the Python, JavaScript, YAML and text files across the full history.
 
@@ -64,4 +64,4 @@ No API keys were found in a pattern search of the Python, JavaScript, YAML and t
 3. Useful algorithms are ported in v0.3 and v0.6, each with tests that would have caught the defects above.
 4. `legacy/v1` can be deleted once those ports are done. Git history keeps it.
 
-**Before merging to `main`:** `render.yaml` moved into `legacy/v1`. If a Render service still deploys from `main`, merging will break it, so retire or repoint that service first.
+**Before merging to `main`:** Render is no longer used, and `render.yaml` has been removed (it remains in history). Switch off any old Render service in its dashboard. The videos also left the current files, but are still in the public history until it is rewritten.

@@ -18,14 +18,21 @@
 
 **ADR-8: TypeScript 5.9.** TypeScript 7 exists, but the current `typescript-eslint` and `openapi-typescript` do not support it.
 
+**ADR-9: Create the account on the first signed-in request.** No sign-up webhook is needed, and the unique constraint settles simultaneous first requests. Cost: each request looks up the user.
+
+**ADR-10: Lock the session row for changes.** Attempt numbers and state checks stay correct when requests overlap. Cost: changes to one session run one at a time, which is how a dancer uses it anyway. The partial unique index is a second safeguard.
+
+**ADR-11: Cursor paging by creation time and ID.** Page numbers would repeat or skip items when a session is added. Cost: no jumping to page 7.
+
+**ADR-12: English interface, no Render, no v1 videos.** Decided by the project owner on 2026-12-23. v1 was Japanese, deployed with Render, and included videos that the project may not publish.
+
 ## Open questions
 
 | # | Question | Needed by |
 |---|---|---|
-| 1 | Who owns the v1 videos, and may they stay public? | Now |
-| 2 | Is a Render service still deploying from `main`? | Before merging |
+| 1 | When will the v1 videos be removed from the public Git history? | Before pushing |
+| 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
-| 4 | English, Japanese or both? v1 was Japanese; v2 is currently English. | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 

@@ -23,6 +23,9 @@ services:
       BALLET_DATABASE_URL: postgresql+psycopg://ballet:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/ballet
       BALLET_PROFILE: full_local
       BALLET_LOG_LEVEL: ${BALLET_LOG_LEVEL:-INFO}
+      # Local tokens come from `make dev-token`. Only the public key is mounted.
+      BALLET_AUTH_ISSUER: ballet-lab-local
+      BALLET_AUTH_JWKS_FILE: /srv/dev-auth/jwks.json
     volumes: ["./backend/migrations:/srv/migrations:ro", "./backend/app:/srv/app:ro"]
     depends_on:
       db: { condition: service_healthy }
@@ -32,7 +35,10 @@ services:
     command: ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--no-access-log", "--reload", "--reload-dir", "app"]
     environment: *api-env
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
-    volumes: ["./backend/migrations:/srv/migrations:ro", "./backend/app:/srv/app:ro"]
+    volumes:
+      - ./backend/migrations:/srv/migrations:ro
+      - ./backend/app:/srv/app:ro
+      - ./backend/.dev-auth/public:/srv/dev-auth:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

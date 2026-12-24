@@ -1,6 +1,6 @@
 # 9. Security and privacy
 
-## Implemented in v0.1
+## Implemented
 
 - Settings come from environment variables and are checked at startup. `.env` is ignored by Git.
 - Unexpected errors return a generic message. Details go only to the log.
@@ -9,13 +9,29 @@
 - No cross-origin access is allowed. In development the browser reaches the API through Vite.
 - Containers run as non-root users, and ports are open to this computer only.
 
-**There is no authentication yet.** Nothing private is stored, and v0.1 must not be deployed as if it were protected.
+### Sign-in tokens
 
-## Proposed for v0.2
+The identity provider signs a token with a private key. The API checks it with the matching public key, so it never handles passwords or holds a secret that could create tokens. It checks signature, algorithm, issuer, audience, expiry, issue time and subject.
 
-- Supabase Auth issues tokens. The API checks signature, issuer, audience, expiry and subject.
-- The owner always comes from the token, never from the request body.
-- Every query for a private resource includes the owner. Tests use two users for each endpoint.
+- Only `ES256` and `RS256` are accepted. Allowing `HS256` would let an attacker use the public key as a shared secret.
+- With no keys configured, private endpoints refuse everyone.
+- `public_demo` refuses to start with local development keys or a non-HTTPS key address.
+
+For local work, `make dev-token DEV_USER=alice` prints a one-hour token. Its private key stays in `backend/.dev-auth`, which Git ignores.
+
+### Ownership
+
+The owner comes from the token and is part of each database query, not a check afterwards. One test reads the API contract and fails if an endpoint is neither public by design nor protected. Another fails if an endpoint with an ID is not covered by the two-user test.
+
+### Known gaps
+
+- No provider is connected, and the web page has no sign-in.
+- There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
+- Accounts cannot be deleted through the API yet.
+
+## Proposed for the rest of v0.2
+
+- Supabase Auth as the provider, if its projects issue `ES256` or `RS256` tokens. This needs checking.
 - Uploads are limited in size, duration, type and decoding cost. Storage keys are generated, never taken from filenames.
 
 ## Retention
@@ -28,4 +44,6 @@ Mark as deleting → block new work and links → fence active jobs → remove f
 
 ## Reference recordings
 
-Only recordings with recorded permission may be used. The v1 videos have no recorded permission and must not be used as built-in references, fixtures or demo material until that is resolved.
+Only recordings with recorded permission may be used. The project has no permission to publish the v1 videos. They are kept only on the developer's computer, in `local-reference/`, for private viewing. They must not be used as built-in references, test fixtures or demo material, and neither may images made from them. Git ignores that folder and all common video files.
+
+**Unresolved:** the videos are still in the Git history, including the public `main` branch. Deleting the files in a new commit does not remove them from history.

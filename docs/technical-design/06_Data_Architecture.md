@@ -2,7 +2,7 @@
 
 ## Implemented
 
-One table, `techniques`, created by migration `0001`:
+### `techniques` (migration `0001`)
 
 | Column | Rule |
 |---|---|
@@ -12,6 +12,27 @@ One table, `techniques`, created by migration `0001`:
 | `config_version` | May be empty only while `status` is `planned` |
 | `status` | `planned`, `experimental` or `validated` |
 | `created_at` | Timestamp with time zone |
+
+### Accounts and practice (migration `0002`)
+
+| Table | What the database guarantees |
+|---|---|
+| `users` | One row per issuer and subject. No email or name is stored. |
+| `dancer_profiles` | One per user. Both retention choices are off by default. |
+| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
+| `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
+
+An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> created
+  created --> active: first attempt
+  created --> cancelled
+  created --> completed
+  active --> completed
+  active --> cancelled
+```
 
 Other tables are added by the milestone that uses them. An unused table is a guess that later needs a migration to correct.
 
@@ -36,7 +57,7 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2 | users, dancer_profiles, practice_sessions, attempts, media_assets, idempotency_keys |
+| v0.2, remaining | media_assets, idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |

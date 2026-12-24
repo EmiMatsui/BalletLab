@@ -16,7 +16,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. Everything about cameras, poses, feedback, accounts, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts is **implemented**; its screens, camera input and upload are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
 
 There are no **measured** performance results yet.
 

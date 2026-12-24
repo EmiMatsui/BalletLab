@@ -1,4 +1,5 @@
-.PHONY: up down check backend-check backend-test frontend-check e2e contract docs
+.PHONY: up down check backend-check backend-test frontend-check e2e contract docs dev-token
+DEV_USER ?= alice
 TEST_DATABASE_URL ?= postgresql+psycopg://ballet:local-dev-only@127.0.0.1:5432/ballet
 export TEST_DATABASE_URL
 
@@ -25,6 +26,9 @@ e2e: ## Needs `make up` first
 contract: ## Regenerate the OpenAPI file and the TypeScript types from the API code
 	cd backend && uv run python -m app.export_openapi > ../shared/contracts/openapi.json
 	cd frontend && npm run gen:api
+
+dev-token: ## Print a local sign-in token: make dev-token DEV_USER=alice
+	@cd backend && uv run python scripts/dev_token.py $(DEV_USER)
 
 docs: ## Rebuild the integrated design from the topic documents
 	python3 docs/technical-design/build_integrated.py

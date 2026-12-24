@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.115",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
+    "pyjwt[crypto]>=2.10",
     "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.32",
 ]
@@ -31,7 +32,7 @@ select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests", "migrations"]
+files = ["app", "tests", "migrations", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

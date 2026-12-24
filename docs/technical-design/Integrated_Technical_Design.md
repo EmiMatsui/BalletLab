@@ -18,7 +18,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. Everything about cameras, poses, feedback, accounts, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts is **implemented**; its screens, camera input and upload are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
 
 There are no **measured** performance results yet.
 
@@ -68,7 +68,7 @@ There are no **measured** performance results yet.
 
 ## Acceptance for every screen
 
-It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
+The interface is in English (**confirmed**). It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
 
 **Implemented in v0.1:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
 
@@ -259,7 +259,7 @@ The same history always gives the same recommendation. Reset and deletion remove
 
 ## Implemented
 
-One table, `techniques`, created by migration `0001`:
+### `techniques` (migration `0001`)
 
 | Column | Rule |
 |---|---|
@@ -269,6 +269,27 @@ One table, `techniques`, created by migration `0001`:
 | `config_version` | May be empty only while `status` is `planned` |
 | `status` | `planned`, `experimental` or `validated` |
 | `created_at` | Timestamp with time zone |
+
+### Accounts and practice (migration `0002`)
+
+| Table | What the database guarantees |
+|---|---|
+| `users` | One row per issuer and subject. No email or name is stored. |
+| `dancer_profiles` | One per user. Both retention choices are off by default. |
+| `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
+| `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
+
+An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> created
+  created --> active: first attempt
+  created --> cancelled
+  created --> completed
+  active --> completed
+  active --> cancelled
+```
 
 Other tables are added by the milestone that uses them. An unused table is a guess that later needs a migration to correct.
 
@@ -293,7 +314,7 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2 | users, dancer_profiles, practice_sessions, attempts, media_assets, idempotency_keys |
+| v0.2, remaining | media_assets, idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |
@@ -322,6 +343,23 @@ The exact contract is `shared/contracts/openapi.json`, generated from the code. 
 | `GET /api/v1/techniques` | 200 | 503 |
 | `GET /api/v1/techniques/{id}` | 200 | 404, 422, 503 |
 
+These need a sign-in token, and can also return 401 and 503:
+
+| Request | Success | Other failures |
+|---|---|---|
+| `GET /api/v1/users/me` | 200; creates the account on first use | |
+| `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
+| `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
+| `POST /api/v1/sessions` | 201 | 422 |
+| `GET /api/v1/sessions/{id}` | 200 | 404 |
+| `PATCH /api/v1/sessions/{id}` | 200; completes or cancels | 404, 409 |
+| `DELETE /api/v1/sessions/{id}` | 204 | 404 |
+| `GET /api/v1/sessions/{id}/attempts` | 200 | 404 |
+| `POST /api/v1/sessions/{id}/attempts` | 201 | 404, 409 |
+| `PATCH /api/v1/attempts/{id}` | 200; completes or discards | 404, 409 |
+
+Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
+
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
 
 ## Errors
@@ -337,7 +375,6 @@ Clients branch on `code`, never on `message`. `retryable` tells the interface wh
 
 ## Proposed conventions
 
-- Private resources belonging to someone else return 404, so their existence is not revealed.
 - Creating server analysis returns 202. Creating a run that waits for a browser result returns 201.
 - Creation requests accept an `Idempotency-Key`, so a retry does not create a duplicate.
 - Lists that can grow use cursor pagination. The technique catalog is small and is returned whole.
@@ -395,7 +432,7 @@ Each failure listed in section 14 of the specification has a test that causes it
 
 # 9. Security and privacy
 
-## Implemented in v0.1
+## Implemented
 
 - Settings come from environment variables and are checked at startup. `.env` is ignored by Git.
 - Unexpected errors return a generic message. Details go only to the log.
@@ -404,13 +441,29 @@ Each failure listed in section 14 of the specification has a test that causes it
 - No cross-origin access is allowed. In development the browser reaches the API through Vite.
 - Containers run as non-root users, and ports are open to this computer only.
 
-**There is no authentication yet.** Nothing private is stored, and v0.1 must not be deployed as if it were protected.
+### Sign-in tokens
 
-## Proposed for v0.2
+The identity provider signs a token with a private key. The API checks it with the matching public key, so it never handles passwords or holds a secret that could create tokens. It checks signature, algorithm, issuer, audience, expiry, issue time and subject.
 
-- Supabase Auth issues tokens. The API checks signature, issuer, audience, expiry and subject.
-- The owner always comes from the token, never from the request body.
-- Every query for a private resource includes the owner. Tests use two users for each endpoint.
+- Only `ES256` and `RS256` are accepted. Allowing `HS256` would let an attacker use the public key as a shared secret.
+- With no keys configured, private endpoints refuse everyone.
+- `public_demo` refuses to start with local development keys or a non-HTTPS key address.
+
+For local work, `make dev-token DEV_USER=alice` prints a one-hour token. Its private key stays in `backend/.dev-auth`, which Git ignores.
+
+### Ownership
+
+The owner comes from the token and is part of each database query, not a check afterwards. One test reads the API contract and fails if an endpoint is neither public by design nor protected. Another fails if an endpoint with an ID is not covered by the two-user test.
+
+### Known gaps
+
+- No provider is connected, and the web page has no sign-in.
+- There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
+- Accounts cannot be deleted through the API yet.
+
+## Proposed for the rest of v0.2
+
+- Supabase Auth as the provider, if its projects issue `ES256` or `RS256` tokens. This needs checking.
 - Uploads are limited in size, duration, type and decoding cost. Storage keys are generated, never taken from filenames.
 
 ## Retention
@@ -423,7 +476,9 @@ Mark as deleting → block new work and links → fence active jobs → remove f
 
 ## Reference recordings
 
-Only recordings with recorded permission may be used. The v1 videos have no recorded permission and must not be used as built-in references, fixtures or demo material until that is resolved.
+Only recordings with recorded permission may be used. The project has no permission to publish the v1 videos. They are kept only on the developer's computer, in `local-reference/`, for private viewing. They must not be used as built-in references, test fixtures or demo material, and neither may images made from them. Git ignores that folder and all common video files.
+
+**Unresolved:** the videos are still in the Git history, including the public `main` branch. Deleting the files in a new commit does not remove them from history.
 
 # 10. Nonfunctional requirements and observability
 
@@ -450,16 +505,22 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 
 | Layer | Tool | What it proves today |
 |---|---|---|
-| Unit | Pytest | Error format, request IDs, safe logs, honest capabilities, contract file is current |
-| Integration | Pytest with PostgreSQL | Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
+| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
+| Integration | Pytest with PostgreSQL | Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Loading, success, outage with retry, non-JSON errors |
 | End to end | Playwright | The page shows data from PostgreSQL, at desktop and phone width |
 
 ## Choices
 
 - **Real PostgreSQL, not SQLite.** The two differ in constraints, UUIDs and locking, so SQLite could pass while production fails.
-- **A new database for each integration test.** Tests cannot affect each other or development data, and can run in parallel. It is slower than rolling back a transaction, but migration tests need it.
+- **A new database for each integration test**, copied from one migrated template. Tests cannot affect each other or development data. Rolling back a transaction would be faster, but could not test simultaneous requests.
 - **Missing test database is a failure, not a skip.** A skipped test looks like a pass.
+
+- **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
+
+## Deliberate breaks
+
+On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time.
 
 ## Evaluating movement analysis (proposed)
 
@@ -486,6 +547,8 @@ Three parallel jobs: backend, frontend and end to end. They run on pull requests
 
 ## Railway, proposed for v1.0
 
+Render, which v1 used, is not a deployment target (**confirmed**), and its configuration has been removed.
+
 Current quotas and prices have **not** been checked. That must happen before any deployment work. The public demo runs without Redis, workers or server video processing, and does pose estimation in the browser.
 
 Steps to design then: migrate before release, use `/readyz` as the health check, run a smoke test, and write rollback instructions. Migrations need to work with the previous code version for a rollback to be safe.
@@ -495,7 +558,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | Next |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API done, screens and media not started |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -520,11 +583,16 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 
 ## v0.2 tasks
 
-1. `users` table and token checking, tested with locally signed keys.
-2. Sessions and attempts, with two-user ownership tests on every endpoint.
-3. Retention choices, with no raw video by default.
-4. Camera preview and recording, including denied permission.
-5. Upload with limits, through a local storage adapter.
+| Task | Done |
+|---|---|
+| Users and token checking, with locally signed keys | Yes |
+| Profile, including retention choices that default to off | Yes, API only. Nothing is stored yet for them to control |
+| Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
+| Sign-in in the web page | No |
+| Practice screens for sessions, attempts and settings | No |
+| Camera preview and recording, including denied permission | No |
+| Upload with limits, through a local storage adapter | No |
+| Idempotency keys for creating sessions | No |
 
 ## Portfolio evidence
 
@@ -550,14 +618,21 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 **ADR-8: TypeScript 5.9.** TypeScript 7 exists, but the current `typescript-eslint` and `openapi-typescript` do not support it.
 
+**ADR-9: Create the account on the first signed-in request.** No sign-up webhook is needed, and the unique constraint settles simultaneous first requests. Cost: each request looks up the user.
+
+**ADR-10: Lock the session row for changes.** Attempt numbers and state checks stay correct when requests overlap. Cost: changes to one session run one at a time, which is how a dancer uses it anyway. The partial unique index is a second safeguard.
+
+**ADR-11: Cursor paging by creation time and ID.** Page numbers would repeat or skip items when a session is added. Cost: no jumping to page 7.
+
+**ADR-12: English interface, no Render, no v1 videos.** Decided by the project owner on 2026-12-23. v1 was Japanese, deployed with Render, and included videos that the project may not publish.
+
 ## Open questions
 
 | # | Question | Needed by |
 |---|---|---|
-| 1 | Who owns the v1 videos, and may they stay public? | Now |
-| 2 | Is a Render service still deploying from `main`? | Before merging |
+| 1 | When will the v1 videos be removed from the public Git history? | Before pushing |
+| 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
-| 4 | English, Japanese or both? v1 was Japanese; v2 is currently English. | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 

@@ -35,3 +35,10 @@ test-results/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.dev-auth/
+
+# Video never goes into Git: recordings are private or need permission
+/local-reference/
+*.mp4
+*.mov
+*.webm

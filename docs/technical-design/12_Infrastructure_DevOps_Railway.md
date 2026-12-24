@@ -17,6 +17,8 @@ Three parallel jobs: backend, frontend and end to end. They run on pull requests
 
 ## Railway, proposed for v1.0
 
+Render, which v1 used, is not a deployment target (**confirmed**), and its configuration has been removed.
+
 Current quotas and prices have **not** been checked. That must happen before any deployment work. The public demo runs without Redis, workers or server video processing, and does pose estimation in the browser.
 
 Steps to design then: migrate before release, use `/readyz` as the health check, run a smoke test, and write rollback instructions. Migrations need to work with the previous code version for a rollback to be safe.

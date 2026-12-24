@@ -12,12 +12,16 @@ Read before changing behaviour: `docs/PROJECT_SPECIFICATION.md` (what to build) 
 - `/api/v1/capabilities` and technique `status` must tell the truth. Set them only when the feature works.
 - Add tables, services and folders only when a feature uses them.
 - No paid services. The app must work without an LLM.
-- `legacy/` is reference only. Do not import it, and do not use its videos (rights unknown).
+- `legacy/` is reference only. Do not import it.
+- The v1 videos are not licensed for publication. They may be viewed locally in `local-reference/` (ignored by Git). Never commit, upload, deploy or show them, or images made from them.
+- Do not deploy with Render. Railway is planned for v1.0.
+- The interface is in English.
 
 ## Conventions
 
 - Backend: Python 3.12, uv, strict mypy, Ruff, synchronous SQLAlchemy. Raise `ApiError` for expected failures.
 - Front end: strict TypeScript. API types are generated; never edit `src/types/api.ts`.
+- Private data: take the user from `CurrentUser` and put the owner in the query. Someone else's resource is a 404. Add new endpoints with IDs to `tests/integration/test_ownership.py`.
 - Schema change: new Alembic migration, with a working downgrade.
 - API change: run `make contract`. Design change: edit the numbered file, run `make docs`.
 

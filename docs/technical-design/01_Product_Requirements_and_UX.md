@@ -27,6 +27,6 @@
 
 ## Acceptance for every screen
 
-It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
+The interface is in English (**confirmed**). It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
 
 **Implemented in v0.1:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
