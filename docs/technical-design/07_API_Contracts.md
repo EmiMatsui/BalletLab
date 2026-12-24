@@ -33,7 +33,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
 | `DELETE /api/v1/assets/{id}` | 204 | 404 |
 
-Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
+Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
 

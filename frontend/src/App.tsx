@@ -1,16 +1,67 @@
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { SignIn } from "./features/auth/SignIn";
+import { SessionPage } from "./features/history/SessionPage";
+import { SessionsPage } from "./features/history/SessionsPage";
 import { HomePage } from "./features/HomePage";
 import { PracticePage } from "./features/practice/PracticePage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import type { UserApi } from "./services/api";
+
+type SignedInPage = (api: UserApi, onSignedOut: (reason: string) => void) => ReactNode;
+
+const LINKS = [
+  { href: "#/", label: "Home" },
+  { href: "#/practice", label: "Practice" },
+  { href: "#/sessions", label: "Past sessions" },
+  { href: "#/settings", label: "Settings" },
+];
+
+function findPage(route: string): SignedInPage | null {
+  const session = /^#\/sessions\/([0-9a-f-]{36})$/.exec(route)?.[1];
+  if (session) {
+    return (api, out) => (
+      <SessionPage key={session} api={api} sessionId={session} onSignedOut={out} />
+    );
+  }
+  switch (route) {
+    case "#/practice":
+      return (api, out) => <PracticePage api={api} onSignedOut={out} />;
+    case "#/sessions":
+      return (api, out) => <SessionsPage api={api} onSignedOut={out} />;
+    case "#/settings":
+      return (api, out) => <SettingsPage api={api} onSignedOut={out} />;
+    default:
+      return null;
+  }
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
 }
 
-/** Two pages do not need a routing library. The hash keeps Back and links working. */
+/** The hash keeps Back, reload and links working without a routing library. */
 export function App() {
   const route = useSyncExternalStore(subscribe, () => window.location.hash);
-  if (route !== "#/practice") return <HomePage />;
-  return <SignIn>{(api, signOut) => <PracticePage api={api} onSignedOut={signOut} />}</SignIn>;
+  const page = findPage(route);
+  if (!page) return <HomePage />;
+  return (
+    <SignIn>
+      {(api, signOut) => (
+        <>
+          <nav aria-label="Main">
+            {LINKS.map(({ href, label }) => (
+              <a key={href} href={href} aria-current={href === route ? "page" : undefined}>
+                {label}
+              </a>
+            ))}
+            <button className="link" onClick={() => signOut("You are signed out.")}>
+              Sign out
+            </button>
+          </nav>
+          {page(api, signOut)}
+        </>
+      )}
+    </SignIn>
+  );
 }

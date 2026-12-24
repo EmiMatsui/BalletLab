@@ -321,10 +321,43 @@ export interface components {
              */
             input_source: "camera" | "upload";
         };
+        /** AttemptDetail */
+        AttemptDetail: {
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Input Source
+             * @enum {string}
+             */
+            input_source: "camera" | "upload";
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "completed" | "discarded";
+            video: components["schemas"]["AssetOut"] | null;
+        };
         /** AttemptList */
         AttemptList: {
             /** Items */
-            items: components["schemas"]["AttemptOut"][];
+            items: components["schemas"]["AttemptDetail"][];
         };
         /** AttemptOut */
         AttemptOut: {
@@ -499,9 +532,47 @@ export interface components {
         /** SessionPage */
         SessionPage: {
             /** Items */
-            items: components["schemas"]["SessionOut"][];
+            items: components["schemas"]["SessionSummary"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * SessionSummary
+         * @description Discarded attempts and unfinished uploads are not counted.
+         */
+        SessionSummary: {
+            /** Attempt Count */
+            attempt_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Goal */
+            goal: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "technique_lab" | "performance_review" | "reference_comparison" | "progress_review";
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "active" | "completed" | "cancelled";
+            /** Technique Id */
+            technique_id: string | null;
+            /** Video Count */
+            video_count: number;
         };
         /** SessionUpdate */
         SessionUpdate: {

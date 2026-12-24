@@ -150,4 +150,46 @@ test("a chosen video is sent only after opting in", async ({ page }) => {
   await page.getByRole("button", { name: "Finish practice" }).click();
   await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
   await setKeepVideos(page, false);
+
+  // The kept video can be found again later.
+  await page.getByRole("link", { name: "See past sessions" }).click();
+  const newest = page.getByRole("list", { name: /Sessions/ }).getByRole("listitem").first();
+  await expect(newest).toContainText("Finished · 2 attempts · 1 kept video");
+  await screenshot(page, "sessions");
+  await newest.getByRole("link").click();
+  await page.getByRole("button", { name: "Watch video" }).click();
+  const again = page.getByLabel("Kept video");
+  await expect
+    .poll(() => again.evaluate((element: HTMLVideoElement) => element.videoWidth))
+    .toBe(320);
+  await page.getByRole("button", { name: "Delete session" }).click();
+  await expect(page.getByText(/2 attempts and 1 kept video will be deleted/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await screenshot(page, "session");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(again).toBeVisible();
+});
+
+test("settings are kept and goals are suggested in practice", async ({ page }) => {
+  await page.request.patch("/api/v1/users/me/profile", {
+    headers: headersFor(),
+    data: { goals: [], experience_level: null },
+  });
+  await signIn(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Experience").selectOption("Beginner");
+  await page.getByLabel("New goal").fill("Keep heels down");
+  await page.getByLabel("New goal").press("Enter");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Experience")).toHaveValue("beginner");
+  await expect(page.getByRole("list", { name: "Your goals" })).toContainText("Keep heels down");
+  await screenshot(page, "settings");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+  await page.getByRole("link", { name: "Practice" }).click();
+  await expect(page.locator("#goals option")).toHaveAttribute("value", "Keep heels down");
 });

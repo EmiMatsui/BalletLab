@@ -6,13 +6,16 @@ from fastapi import APIRouter, Query, Request
 from app.core.auth import AUTH_ERRORS, CurrentUser
 from app.core.db import SessionDep
 from app.core.errors import ErrorResponse
+from app.schemas.media import AssetOut
 from app.schemas.practice import (
     AttemptCreate,
+    AttemptDetail,
     AttemptList,
     AttemptOut,
     SessionCreate,
     SessionOut,
     SessionPage,
+    SessionSummary,
     SessionUpdate,
 )
 from app.services import practice
@@ -32,7 +35,15 @@ def list_sessions(
 ) -> SessionPage:
     rows, next_cursor = practice.list_sessions(db, user.id, limit, cursor)
     return SessionPage(
-        items=[SessionOut.model_validate(row) for row in rows], next_cursor=next_cursor
+        items=[
+            SessionSummary(
+                **SessionOut.model_validate(row).model_dump(),
+                attempt_count=attempts,
+                video_count=videos,
+            )
+            for row, attempts, videos in rows
+        ],
+        next_cursor=next_cursor,
     )
 
 
@@ -63,7 +74,15 @@ def delete_session(
 @router.get("/{session_id}/attempts", responses=NOT_FOUND)
 def list_attempts(user: CurrentUser, db: SessionDep, session_id: uuid.UUID) -> AttemptList:
     rows = practice.list_attempts(db, user.id, session_id)
-    return AttemptList(items=[AttemptOut.model_validate(row) for row in rows])
+    return AttemptList(
+        items=[
+            AttemptDetail(
+                **AttemptOut.model_validate(attempt).model_dump(),
+                video=AssetOut.model_validate(video) if video else None,
+            )
+            for attempt, video in rows
+        ]
+    )
 
 
 @router.post("/{session_id}/attempts", status_code=201, responses=CONFLICT)

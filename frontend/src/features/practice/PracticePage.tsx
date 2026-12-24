@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type Capabilities, getCapabilities, getTechniques, type UserApi } from "../../services/api";
+import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInProblem, type UserApi } from "../../services/api";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
 import { KeepVideo } from "./KeepVideo";
 import { type Recording, startRecording } from "./recorder";
@@ -45,6 +45,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
   // Unknown until loaded. Unknown means nothing is sent.
   const [limits, setLimits] = useState<Capabilities["video"] | null>(null);
   const [keep, setKeep] = useState(false);
+  const [goals, setGoals] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
 
@@ -103,6 +104,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
       ([capabilities, profile]) => {
         if (!current) return;
         setLimits(capabilities.video);
+        setGoals(profile.goals);
         setKeep(capabilities.video.storage && profile.keep_raw_video);
       },
       () => {
@@ -116,7 +118,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
 
   /** Show the problem and return to a phase the dancer can continue from. */
   const fail = (error: unknown, next: Phase) => {
-    if (error instanceof ApiError && ["TOKEN_EXPIRED", "INVALID_TOKEN"].includes(error.code)) {
+    if (isSignInProblem(error)) {
       onSignedOut(error.message);
       return;
     }
@@ -209,7 +211,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
     setBusy(true);
     setProblem("");
     try {
-      const profile = await api.setKeepVideos(wanted);
+      const profile = await api.updateProfile({ keep_raw_video: wanted });
       if (held.current.open) setKeep(profile.keep_raw_video);
     } catch (error) {
       if (held.current.open) fail(error, phase);
@@ -319,9 +321,6 @@ export function PracticePage({ api, onSignedOut }: Props) {
 
   return (
     <main>
-      <p>
-        <a href="#/">Back to home</a>
-      </p>
       <h1>Practice a plié</h1>
       <p>
         {keep
@@ -339,11 +338,17 @@ export function PracticePage({ api, onSignedOut }: Props) {
           <label htmlFor="goal">What do you want to work on? (optional)</label>
           <input
             id="goal"
+            list="goals"
             maxLength={200}
             value={goal}
             disabled={attempts > 0}
             onChange={(event) => setGoal(event.target.value)}
           />
+          <datalist id="goals">
+            {goals.map((suggestion) => (
+              <option key={suggestion} value={suggestion} />
+            ))}
+          </datalist>
           {limits?.storage && (
             <label className="choice">
               <input
@@ -519,8 +524,8 @@ export function PracticePage({ api, onSignedOut }: Props) {
             {attempts === 1 ? "1 attempt" : `${attempts} attempts`} noted. The camera is off, and the
             videos are gone from this browser.
           </p>
-          <a className="button" href="#/">
-            Back to home
+          <a className="button" href="#/sessions">
+            See past sessions
           </a>
         </section>
       )}

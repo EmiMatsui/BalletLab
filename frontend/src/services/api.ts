@@ -16,11 +16,20 @@ export class ApiError extends Error {
   }
 }
 
+/** The sign-in ran out or was refused, so the dancer has to sign in again. */
+export function isSignInProblem(error: unknown): error is ApiError {
+  return error instanceof ApiError && ["TOKEN_EXPIRED", "INVALID_TOKEN"].includes(error.code);
+}
+
 function isErrorResponse(body: unknown): body is Schemas["ErrorResponse"] {
   return typeof body === "object" && body !== null && "error" in body && "request_id" in body;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  read?: (response: Response) => Promise<T>,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, options);
@@ -29,6 +38,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError("NETWORK_ERROR", "Could not reach the server.", true);
   }
   if (response.status === 204) return undefined as T;
+  if (response.ok && read) return read(response);
   // A proxy in front of the API can answer with something other than JSON.
   const body: unknown = await response.json().catch(() => null);
   if (response.ok && body !== null) return body as T;
@@ -49,6 +59,10 @@ export const getTechniques = (signal?: AbortSignal) =>
 
 export type PracticeSession = Schemas["SessionOut"];
 export type Attempt = Schemas["AttemptOut"];
+export type AttemptDetail = Schemas["AttemptDetail"];
+export type Video = Schemas["AssetOut"];
+export type Profile = Schemas["ProfileOut"];
+export type ProfileUpdate = Schemas["ProfileUpdate"];
 
 /** Calls made on behalf of a signed-in user. */
 export function createUserApi(token: string) {
@@ -70,8 +84,23 @@ export function createUserApi(token: string) {
     completeSession: (id: string) =>
       send<PracticeSession>("PATCH", `/sessions/${id}`, { status: "completed" }),
     getProfile: () => send<Schemas["ProfileOut"]>("GET", "/users/me/profile"),
-    setKeepVideos: (keep: boolean) =>
-      send<Schemas["ProfileOut"]>("PATCH", "/users/me/profile", { keep_raw_video: keep }),
+    updateProfile: (changes: ProfileUpdate) =>
+      send<Profile>("PATCH", "/users/me/profile", changes),
+    listSessions: (cursor?: string) =>
+      send<Schemas["SessionPage"]>(
+        "GET",
+        `/sessions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+      ),
+    getSession: (id: string) => send<PracticeSession>("GET", `/sessions/${id}`),
+    deleteSession: (id: string) => send<undefined>("DELETE", `/sessions/${id}`),
+    listAttempts: (sessionId: string) =>
+      send<Schemas["AttemptList"]>("GET", `/sessions/${sessionId}/attempts`),
+    getVideo: (assetId: string, signal: AbortSignal) =>
+      request<Blob>(
+        `/api/v1/assets/${assetId}/content`,
+        { signal, headers: authorization },
+        (response) => response.blob(),
+      ),
     startAttempt: (sessionId: string, source: Schemas["AttemptCreate"]["input_source"]) =>
       send<Attempt>("POST", `/sessions/${sessionId}/attempts`, { input_source: source }),
     registerVideo: (

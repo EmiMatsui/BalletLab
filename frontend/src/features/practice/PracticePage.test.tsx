@@ -65,8 +65,13 @@ beforeEach(() => {
     startAttempt: vi.fn(() => Promise.resolve({ id: `attempt-${++attempt}` })),
     completeAttempt: vi.fn().mockResolvedValue({}),
     discardAttempt: vi.fn().mockResolvedValue({}),
-    getProfile: vi.fn().mockResolvedValue({ keep_raw_video: false }),
-    setKeepVideos: vi.fn((keep: boolean) => Promise.resolve({ keep_raw_video: keep })),
+    getProfile: vi.fn().mockResolvedValue({ keep_raw_video: false, goals: ["Balance"] }),
+    updateProfile: vi.fn((changes: object) => Promise.resolve(changes)),
+    listSessions: vi.fn(),
+    getSession: vi.fn(),
+    deleteSession: vi.fn(),
+    listAttempts: vi.fn(),
+    getVideo: vi.fn(),
     registerVideo: vi.fn().mockResolvedValue({ id: "asset" }),
     sendVideo: vi.fn().mockResolvedValue({}),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
@@ -105,6 +110,8 @@ const record = async () => {
 
 test("records, reviews, repeats and finishes", async () => {
   open();
+  await advance(0);
+  expect(document.querySelector("#goals option")).toHaveValue("Balance"); // from Settings
   expect(getUserMedia).not.toHaveBeenCalled(); // only after the dancer asks for it
   fireEvent.change(screen.getByLabelText(/work on/), { target: { value: " Heels down " } });
   await click("Turn on camera");
@@ -318,7 +325,7 @@ test("with keeping turned on, a video is sent and can be deleted", async () => {
   await advance(0);
   fireEvent.click(screen.getByLabelText(/Keep my videos/));
   await advance(0);
-  expect(api.setKeepVideos).toHaveBeenCalledWith(true);
+  expect(api.updateProfile).toHaveBeenCalledWith({ keep_raw_video: true });
   expect(screen.getByText(/are sent to the server/)).toBeVisible();
   await choose();
   expect(api.registerVideo.mock.calls[0]?.slice(0, 3)).toEqual([
@@ -334,7 +341,7 @@ test("with keeping turned on, a video is sent and can be deleted", async () => {
 });
 
 test("camera recordings follow the same choice", async () => {
-  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  api.getProfile.mockResolvedValue({ keep_raw_video: true, goals: [] });
   open();
   await advance(0);
   await click("Turn on camera");
@@ -345,7 +352,7 @@ test("camera recordings follow the same choice", async () => {
 });
 
 test("a failed upload is explained and can be sent again", async () => {
-  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  api.getProfile.mockResolvedValue({ keep_raw_video: true, goals: [] });
   api.sendVideo.mockRejectedValueOnce(new ApiError("VIDEO_CHECK_FAILED", "Could not check.", true));
   open();
   await advance(0);
@@ -356,7 +363,7 @@ test("a failed upload is explained and can be sent again", async () => {
 });
 
 test("leaving stops an upload, and other buttons wait for it", async () => {
-  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  api.getProfile.mockResolvedValue({ keep_raw_video: true, goals: [] });
   api.sendVideo.mockReturnValue(new Promise(() => undefined));
   const page = open();
   await advance(0);

@@ -4,6 +4,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from app.schemas.media import AssetOut
 from app.schemas.users import Goal
 
 Mode = Literal["technique_lab", "performance_review", "reference_comparison", "progress_review"]
@@ -43,8 +44,15 @@ class SessionOut(BaseModel):
     ended_at: datetime | None
 
 
+class SessionSummary(SessionOut):
+    """Discarded attempts and unfinished uploads are not counted."""
+
+    attempt_count: int
+    video_count: int
+
+
 class SessionPage(BaseModel):
-    items: list[SessionOut]
+    items: list[SessionSummary]
     next_cursor: str | None
 
 
@@ -72,5 +80,9 @@ class AttemptOut(BaseModel):
     ended_at: datetime | None
 
 
+class AttemptDetail(AttemptOut):
+    video: AssetOut | None
+
+
 class AttemptList(BaseModel):
-    items: list[AttemptOut]
+    items: list[AttemptDetail]

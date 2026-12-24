@@ -140,11 +140,85 @@
         "title": "AttemptCreate",
         "type": "object"
       },
+      "AttemptDetail": {
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_source": {
+            "enum": [
+              "camera",
+              "upload"
+            ],
+            "title": "Input Source",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_progress",
+              "completed",
+              "discarded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "ordinal",
+          "input_source",
+          "status",
+          "started_at",
+          "ended_at",
+          "video"
+        ],
+        "title": "AttemptDetail",
+        "type": "object"
+      },
       "AttemptList": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/AttemptOut"
+              "$ref": "#/components/schemas/AttemptDetail"
             },
             "title": "Items",
             "type": "array"
@@ -634,7 +708,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/SessionOut"
+              "$ref": "#/components/schemas/SessionSummary"
             },
             "title": "Items",
             "type": "array"
@@ -656,6 +730,110 @@
           "next_cursor"
         ],
         "title": "SessionPage",
+        "type": "object"
+      },
+      "SessionSummary": {
+        "description": "Discarded attempts and unfinished uploads are not counted.",
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "technique_lab",
+              "performance_review",
+              "reference_comparison",
+              "progress_review"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "active",
+              "completed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "technique_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technique Id"
+          },
+          "video_count": {
+            "title": "Video Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "technique_id",
+          "goal",
+          "status",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "attempt_count",
+          "video_count"
+        ],
+        "title": "SessionSummary",
         "type": "object"
       },
       "SessionUpdate": {

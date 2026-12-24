@@ -28,11 +28,13 @@
 
 **ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
 
-**ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
+**ADR-14: Hash links instead of a routing library.** The app has five pages, and one of them takes an ID. One small function still covers that. A router will be worth adding when pages nest or need query parameters.
 
 **ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
 
 **ADR-16: PyAV checks videos in a separate process.** Only decoding shows that a file is a real video, and parsers have security bugs, so they are kept apart from the server. Cost: a larger image, and a short wait after each upload.
+
+**ADR-17: Kept videos are fetched, then played.** A video element cannot send the sign-in token, and a token in the address would end up in logs and history. Cost: the whole video loads before it plays, up to 200 MB. Short-lived signed links would solve this if storage moves to a cloud service.
 
 ## Open questions
 

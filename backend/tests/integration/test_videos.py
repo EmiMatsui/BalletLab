@@ -194,3 +194,26 @@ def test_server_without_storage_says_so(
         response = register(client, finished_attempt(client, session))
         assert outcome(response) == (503, "STORAGE_NOT_CONFIGURED")
         assert client.delete(f"/api/v1/sessions/{session}", headers=ALICE).status_code == 204
+
+
+def test_history_shows_attempts_and_only_videos_that_were_kept(
+    client: TestClient, session_id: str
+) -> None:
+    kept, unfinished, plain = (finished_attempt(client, session_id) for _ in range(3))
+    discarded = client.post(
+        f"/api/v1/sessions/{session_id}/attempts", headers=ALICE, json={"input_source": "camera"}
+    ).json()["id"]
+    client.patch(f"/api/v1/attempts/{discarded}", headers=ALICE, json={"status": "discarded"})
+    asset = register(client, kept).json()["id"]
+    send(client, asset)
+    register(client, unfinished)
+
+    summary = client.get("/api/v1/sessions", headers=ALICE).json()["items"][0]
+    assert (summary["attempt_count"], summary["video_count"]) == (3, 1)
+    attempts = client.get(f"/api/v1/sessions/{session_id}/attempts", headers=ALICE).json()["items"]
+    assert [(a["id"], a["video"] and a["video"]["id"]) for a in attempts] == [
+        (kept, asset),
+        (unfinished, None),
+        (plain, None),
+        (discarded, None),
+    ]

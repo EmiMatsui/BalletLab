@@ -18,7 +18,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts the camera practice screen and video upload are **implemented**. Real sign-in and screens for past sessions and settings are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts camera practice, video upload, past sessions and settings are **implemented**. Real sign-in is not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
 
 There are no **measured** performance results yet.
 
@@ -90,6 +90,8 @@ stateDiagram-v2
 ```
 
 Instead of recording, the dancer can choose a video from the device. It goes straight to Review. With "Keep my videos on the server" turned on, Review also sends the video and offers to delete it again.
+
+**Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Settings for features that do not exist yet, such as spoken cues, are not shown.
 
 The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.
 
@@ -389,7 +391,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
 | `DELETE /api/v1/assets/{id}` | 204 | 404 |
 
-Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
+Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
 
@@ -504,10 +506,10 @@ The owner comes from the token and is part of each database query, not a check a
 ### Known gaps
 
 - Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
-- Turning off "keep" does not delete earlier videos. There is no screen yet for finding them again, only the API.
+- Turning off "keep" does not delete earlier videos. They can be deleted under Past sessions.
 
 - No provider is connected, so the web page accepts only local test tokens.
-- If the browser crashes while recording, the attempt stays "in progress" on the server.
+- If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 
@@ -557,7 +559,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. Loading, success, outage with retry, non-JSON errors |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
 | End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. At desktop and phone width, in Chrome only |
 
 ## Choices
@@ -614,7 +616,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API, camera practice and upload done; real sign-in, past sessions and settings remain |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in and idempotency keys remain |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -642,11 +644,11 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Task | Done |
 |---|---|
 | Users and token checking, with locally signed keys | Yes |
-| Profile, including retention choices that default to off | Yes. Keeping raw video works in the page; the rest is API only |
+| Profile, including retention choices that default to off | Yes. Raw video works fully; there is no derived data to keep yet |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
 | Sign-in in the web page | Local test tokens only |
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
-| Screens for past sessions and settings | No |
+| Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | No |
 
@@ -684,11 +686,13 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 **ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
 
-**ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
+**ADR-14: Hash links instead of a routing library.** The app has five pages, and one of them takes an ID. One small function still covers that. A router will be worth adding when pages nest or need query parameters.
 
 **ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
 
 **ADR-16: PyAV checks videos in a separate process.** Only decoding shows that a file is a real video, and parsers have security bugs, so they are kept apart from the server. Cost: a larger image, and a short wait after each upload.
+
+**ADR-17: Kept videos are fetched, then played.** A video element cannot send the sign-in token, and a token in the address would end up in logs and history. Cost: the whole video loads before it plays, up to 200 MB. Short-lived signed links would solve this if storage moves to a cloud service.
 
 ## Open questions
 

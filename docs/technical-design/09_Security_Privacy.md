@@ -41,10 +41,10 @@ The owner comes from the token and is part of each database query, not a check a
 ### Known gaps
 
 - Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
-- Turning off "keep" does not delete earlier videos. There is no screen yet for finding them again, only the API.
+- Turning off "keep" does not delete earlier videos. They can be deleted under Past sessions.
 
 - No provider is connected, so the web page accepts only local test tokens.
-- If the browser crashes while recording, the attempt stays "in progress" on the server.
+- If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 

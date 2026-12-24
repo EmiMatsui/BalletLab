@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useMemo, useState } from "react";
 import { ApiError, createUserApi, type UserApi } from "../../services/api";
 
 const STORAGE_KEY = "ballet-lab-local-token";
@@ -20,13 +20,13 @@ export function SignIn({ children }: Props) {
   const [checking, setChecking] = useState(false);
   const api = useMemo(() => (token ? createUserApi(token) : null), [token]);
 
-  if (api) {
-    return children(api, (reason) => {
-      sessionStorage.removeItem(STORAGE_KEY);
-      setToken(null);
-      setMessage(reason);
-    });
-  }
+  const signOut = useCallback((reason: string) => {
+    sessionStorage.removeItem(STORAGE_KEY);
+    setToken(null);
+    setMessage(reason);
+  }, []);
+
+  if (api) return children(api, signOut);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.core.storage import LocalStorage
-from app.models import Attempt, PracticeSession, Technique
+from app.models import Attempt, MediaAsset, PracticeSession, Technique
 from app.schemas.practice import AttemptCreate, AttemptUpdate, SessionCreate, SessionUpdate
 from app.services.media import delete_session_files
 
@@ -69,17 +69,33 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
 
 def list_sessions(
     db: Session, user_id: uuid.UUID, limit: int, cursor: str | None
-) -> tuple[list[PracticeSession], str | None]:
-    """Newest first. A cursor marks a place, so new sessions do not shift later pages."""
-    query = select(PracticeSession).where(PracticeSession.user_id == user_id)
+) -> tuple[list[tuple[PracticeSession, int, int]], str | None]:
+    """Newest first. A cursor marks a place, so new sessions do not shift later pages.
+
+    Each row comes with its number of attempts and of kept videos.
+    """
+    attempts = (
+        select(func.count())
+        .where(Attempt.session_id == PracticeSession.id, Attempt.status != "discarded")
+        .scalar_subquery()
+    )
+    videos = (
+        select(func.count())
+        .select_from(MediaAsset)
+        .join(Attempt, Attempt.id == MediaAsset.attempt_id)
+        .where(Attempt.session_id == PracticeSession.id, MediaAsset.state == "ready")
+        .scalar_subquery()
+    )
+    query = select(PracticeSession, attempts, videos).where(PracticeSession.user_id == user_id)
     if cursor is not None:
         query = query.where(
             tuple_(PracticeSession.created_at, PracticeSession.id) < decode_cursor(cursor)
         )
     query = query.order_by(PracticeSession.created_at.desc(), PracticeSession.id.desc())
-    rows = list(db.scalars(query.limit(limit + 1)))  # one extra tells us if more exist
+    # One extra row tells us if more exist.
+    rows = [(s, a, v) for s, a, v in db.execute(query.limit(limit + 1))]
     page = rows[:limit]
-    return page, encode_cursor(page[-1]) if len(rows) > limit else None
+    return page, encode_cursor(page[-1][0]) if len(rows) > limit else None
 
 
 def end_session(
@@ -114,10 +130,20 @@ def _attempt_in_progress(db: Session, session_id: uuid.UUID) -> bool:
     return db.scalar(query) is not None
 
 
-def list_attempts(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> list[Attempt]:
+def list_attempts(
+    db: Session, user_id: uuid.UUID, session_id: uuid.UUID
+) -> list[tuple[Attempt, MediaAsset | None]]:
+    """Each attempt with its kept video, if it has one."""
     get_session(db, user_id, session_id)
-    query = select(Attempt).where(Attempt.session_id == session_id).order_by(Attempt.ordinal)
-    return list(db.scalars(query))
+    query = (
+        select(Attempt, MediaAsset)
+        .outerjoin(
+            MediaAsset, (MediaAsset.attempt_id == Attempt.id) & (MediaAsset.state == "ready")
+        )
+        .where(Attempt.session_id == session_id)
+        .order_by(Attempt.ordinal)
+    )
+    return [(attempt, video) for attempt, video in db.execute(query)]
 
 
 def start_attempt(

@@ -84,6 +84,9 @@ export function HomePage() {
             <a className="button" href="#/practice">
               Open the camera screen
             </a>
+            <p className="more">
+              <a href="#/sessions">Past sessions</a> <a href="#/settings">Settings</a>
+            </p>
           </section>
           <section aria-labelledby="modes">
             <h2 id="modes">Practice modes</h2>
