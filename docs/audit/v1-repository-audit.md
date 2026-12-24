@@ -1,6 +1,6 @@
 # Ballet Lab v1: repository audit
 
-Audited commit: `e4caa2f` (`main`, 2026-01-11). The v1 code is now in [`legacy/v1`](../../legacy/v1), moved with `git mv`, so `git log --follow` still works.
+Audited commit: `448a0c8` (`main`, 2026-01-11). It was `e4caa2f` until 2026-12-23, when the videos were removed from the Git history and every commit got a new ID. The v1 code is now in [`legacy/v1`](../../legacy/v1), moved with `git mv`, so `git log --follow` still works.
 
 **How to read the evidence column.** *Reproduced* means the code was run and showed the defect. *Read* means it was found by reading the code and has not been run. The numbered probes can be rerun with `python legacy/probes/reproduce_findings.py legacy/v1`.
 
@@ -59,9 +59,9 @@ No API keys were found in a pattern search of the Python, JavaScript, YAML and t
 
 ## Migration strategy
 
-1. v1 stays intact at commit `e4caa2f` on `main`, and readable in `legacy/v1`.
+1. v1 stays at commit `448a0c8` on `main`, without its videos, and readable in `legacy/v1`.
 2. Version 2 is built beside it on the branch `v2/foundation`. Nothing imports from `legacy/`.
 3. Useful algorithms are ported in v0.3 and v0.6, each with tests that would have caught the defects above.
 4. `legacy/v1` can be deleted once those ports are done. Git history keeps it.
 
-**Before merging to `main`:** Render is no longer used, and `render.yaml` has been removed (it remains in history). Switch off any old Render service in its dashboard. The videos also left the current files, but are still in the public history until it is rewritten.
+**Before merging to `main`:** Render is no longer used, and `render.yaml` has been removed (it remains in history). Switch off any old Render service in its dashboard. The videos were removed from every commit on 2026-12-23.

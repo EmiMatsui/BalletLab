@@ -478,7 +478,7 @@ Mark as deleting → block new work and links → fence active jobs → remove f
 
 Only recordings with recorded permission may be used. The project has no permission to publish the v1 videos. They are kept only on the developer's computer, in `local-reference/`, for private viewing. They must not be used as built-in references, test fixtures or demo material, and neither may images made from them. Git ignores that folder and all common video files.
 
-**Unresolved:** the videos are still in the Git history, including the public `main` branch. Deleting the files in a new commit does not remove them from history.
+On 2026-12-23 the videos were removed from every commit, and the cleaned `main` replaced the one on GitHub. **Unresolved:** GitHub may keep the old commits reachable by direct link until its support team clears them.
 
 # 10. Nonfunctional requirements and observability
 
@@ -630,7 +630,7 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 | # | Question | Needed by |
 |---|---|---|
-| 1 | When will the v1 videos be removed from the public Git history? | Before pushing |
+| 1 | Has GitHub Support cleared the old commits that contained the v1 videos? | Now |
 | 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |

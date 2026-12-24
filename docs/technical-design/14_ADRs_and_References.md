@@ -30,7 +30,7 @@
 
 | # | Question | Needed by |
 |---|---|---|
-| 1 | When will the v1 videos be removed from the public Git history? | Before pushing |
+| 1 | Has GitHub Support cleared the old commits that contained the v1 videos? | Now |
 | 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |
