@@ -1,0 +1,26 @@
+# 11. Testing and evaluation
+
+| Layer | Tool | What it proves today |
+|---|---|---|
+| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
+| Integration | Pytest with PostgreSQL | Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
+| Front end | Vitest | Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL, at desktop and phone width |
+
+## Choices
+
+- **Real PostgreSQL, not SQLite.** The two differ in constraints, UUIDs and locking, so SQLite could pass while production fails.
+- **A new database for each integration test**, copied from one migrated template. Tests cannot affect each other or development data. Rolling back a transaction would be faster, but could not test simultaneous requests.
+- **Missing test database is a failure, not a skip.** A skipped test looks like a pass.
+
+- **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
+
+## Deliberate breaks
+
+On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time.
+
+## Evaluating movement analysis (proposed)
+
+Software tests show that the calculation is right. They do not show that the feedback is good ballet advice. These are evaluated separately: pose quality, phases, repetition counts, alignment and feedback. Reports include how often the system declined to answer.
+
+Real recordings need permission. Until then, only synthetic movement is used, and no accuracy claim is made.

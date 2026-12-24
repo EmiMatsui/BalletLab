@@ -1,0 +1,65 @@
+# Full local development profile. Redis and the Celery worker join in v0.5,
+# when there is work for them to do. Ports are bound to this computer only.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ballet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      POSTGRES_DB: ballet
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ballet", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Runs once and exits. The API starts only if it succeeds.
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &api-env
+      BALLET_DATABASE_URL: postgresql+psycopg://ballet:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/ballet
+      BALLET_PROFILE: full_local
+      BALLET_LOG_LEVEL: ${BALLET_LOG_LEVEL:-INFO}
+      # Local tokens come from `make dev-token`. Only the public key is mounted.
+      BALLET_AUTH_ISSUER: ballet-lab-local
+      BALLET_AUTH_JWKS_FILE: /srv/dev-auth/jwks.json
+    volumes: ["./backend/migrations:/srv/migrations:ro", "./backend/app:/srv/app:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./backend
+    command: ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--no-access-log", "--reload", "--reload-dir", "app"]
+    environment: *api-env
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    volumes:
+      - ./backend/migrations:/srv/migrations:ro
+      - ./backend/app:/srv/app:ro
+      - ./backend/.dev-auth/public:/srv/dev-auth:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/readyz', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:5173"]
+    volumes: ["./frontend/src:/srv/app/src:ro", "./frontend/index.html:/srv/app/index.html:ro"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  db-data:

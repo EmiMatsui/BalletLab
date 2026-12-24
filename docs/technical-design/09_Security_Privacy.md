@@ -1,0 +1,49 @@
+# 9. Security and privacy
+
+## Implemented
+
+- Settings come from environment variables and are checked at startup. `.env` is ignored by Git.
+- Unexpected errors return a generic message. Details go only to the log.
+- Logs contain a fixed list of fields. Bodies, headers and query strings are not logged.
+- Caller-supplied request IDs are accepted only in a safe format.
+- No cross-origin access is allowed. In development the browser reaches the API through Vite.
+- Containers run as non-root users, and ports are open to this computer only.
+
+### Sign-in tokens
+
+The identity provider signs a token with a private key. The API checks it with the matching public key, so it never handles passwords or holds a secret that could create tokens. It checks signature, algorithm, issuer, audience, expiry, issue time and subject.
+
+- Only `ES256` and `RS256` are accepted. Allowing `HS256` would let an attacker use the public key as a shared secret.
+- With no keys configured, private endpoints refuse everyone.
+- `public_demo` refuses to start with local development keys or a non-HTTPS key address.
+
+For local work, `make dev-token DEV_USER=alice` prints a one-hour token. Its private key stays in `backend/.dev-auth`, which Git ignores.
+
+### Ownership
+
+The owner comes from the token and is part of each database query, not a check afterwards. One test reads the API contract and fails if an endpoint is neither public by design nor protected. Another fails if an endpoint with an ID is not covered by the two-user test.
+
+### Known gaps
+
+- No provider is connected, and the web page has no sign-in.
+- There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
+- Accounts cannot be deleted through the API yet.
+
+## Proposed for the rest of v0.2
+
+- Supabase Auth as the provider, if its projects issue `ES256` or `RS256` tokens. This needs checking.
+- Uploads are limited in size, duration, type and decoding cost. Storage keys are generated, never taken from filenames.
+
+## Retention
+
+Raw video and derived data are separate choices. The default is not to keep raw video.
+
+## Deletion
+
+Mark as deleting → block new work and links → fence active jobs → remove files → invalidate aggregates → record completion. Provider backups may keep data for longer, and the interface must say so unless the provider's policy has been checked.
+
+## Reference recordings
+
+Only recordings with recorded permission may be used. The project has no permission to publish the v1 videos. They are kept only on the developer's computer, in `local-reference/`, for private viewing. They must not be used as built-in references, test fixtures or demo material, and neither may images made from them. Git ignores that folder and all common video files.
+
+On 2026-12-23 the videos were removed from every commit, and the cleaned `main` replaced the one on GitHub. **Unresolved:** GitHub may keep the old commits reachable by direct link until its support team clears them.

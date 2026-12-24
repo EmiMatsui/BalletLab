@@ -1,0 +1,34 @@
+.PHONY: up down check backend-check backend-test frontend-check e2e contract docs dev-token
+DEV_USER ?= alice
+TEST_DATABASE_URL ?= postgresql+psycopg://ballet:local-dev-only@127.0.0.1:5432/ballet
+export TEST_DATABASE_URL
+
+up: ## Start everything at http://127.0.0.1:5173
+	docker compose up --build --wait web
+
+down: ## Stop everything; database contents are kept
+	docker compose down
+
+check: backend-check backend-test frontend-check ## Run with -j3 for parallel checks
+
+backend-check:
+	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
+
+backend-test: ## Needs the db service running
+	cd backend && uv run pytest -q
+
+frontend-check:
+	cd frontend && npm run lint && npm test && npm run build
+
+e2e: ## Needs `make up` first
+	cd frontend && npm run e2e
+
+contract: ## Regenerate the OpenAPI file and the TypeScript types from the API code
+	cd backend && uv run python -m app.export_openapi > ../shared/contracts/openapi.json
+	cd frontend && npm run gen:api
+
+dev-token: ## Print a local sign-in token: make dev-token DEV_USER=alice
+	@cd backend && uv run python scripts/dev_token.py $(DEV_USER)
+
+docs: ## Rebuild the integrated design from the topic documents
+	python3 docs/technical-design/build_integrated.py

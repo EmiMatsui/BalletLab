@@ -1,0 +1,45 @@
+# Ballet Lab
+
+A web app that helps dancers practise, see what happened in their movement, and choose what to work on next.
+
+**Status: v0.2 in progress.** The API supports accounts, profiles, practice sessions and attempts. The web page does not use them yet. Camera input, movement analysis and feedback are not built yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
+
+## Run it
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```sh
+docker compose up --build --wait web
+```
+
+Open <http://127.0.0.1:5173>. API documentation is at <http://127.0.0.1:8000/docs>.
+
+Edits to `backend/app` and `frontend/src` reload automatically. Stop with `docker compose down`; the database is kept.
+
+## Try the signed-in API
+
+This needs uv. Print a token for a made-up user, then paste it into **Authorize** at <http://127.0.0.1:8000/docs>:
+
+```sh
+make dev-token DEV_USER=alice
+```
+
+## Run the checks
+
+You also need [uv](https://docs.astral.sh/uv/) and [Node.js 26](https://nodejs.org/).
+
+```sh
+cd frontend && npm ci && npx playwright install chromium && cd ..
+make -j3 check   # lint, types, tests, build
+make e2e         # browser test against the running app
+```
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `backend/` | FastAPI, database models, migrations, tests |
+| `frontend/` | React app and browser tests |
+| `shared/contracts/` | The API contract that both sides use |
+| `docs/` | [Specification](docs/PROJECT_SPECIFICATION.md), [technical design](docs/technical-design/00_Index.md), [v1 audit](docs/audit/v1-repository-audit.md) |
+| `legacy/` | The original proof of concept |

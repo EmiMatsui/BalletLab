@@ -24,3 +24,21 @@ env/
 
 # .gitignore の最後に追加
 .env
+
+# Ballet Lab 2.0
+.env.*
+!.env.example
+node_modules/
+dist/
+playwright-report/
+test-results/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.dev-auth/
+
+# Video never goes into Git: recordings are private or need permission
+/local-reference/
+*.mp4
+*.mov
+*.webm

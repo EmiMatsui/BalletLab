@@ -1,0 +1,44 @@
+# 13. Roadmap
+
+| Milestone | Outcome | Status |
+|---|---|---|
+| v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API done, screens and media not started |
+| v0.3 | Plié phases and measurements | Proposed |
+| v0.4 | Evidence-based feedback, live and after practice | Proposed |
+| v0.5 | Reliable server analysis | Proposed |
+| v0.6 | References, DTW, performance review | Proposed |
+| v0.7 | Progress over compatible sessions | Proposed |
+| v0.8 | Personal recommendations | Proposed |
+| v1.0 | Public release | Proposed |
+
+## v0.1 tasks
+
+| Task | Accepted when | Done |
+|---|---|---|
+| Preserve v1 | History intact, code in `legacy/v1` | Yes |
+| Audit | Main defects reproduced, not only described | Yes |
+| Backend skeleton | Typed settings, one error format, request IDs, JSON logs | Yes |
+| Database | Migration goes up and down and matches the models | Yes |
+| Health and readiness | Database outage gives 503 on `/readyz` and 200 on `/healthz` | Yes |
+| Front end | Shows real API data, and a useful error when it is down | Yes |
+| Compose | One command starts everything | Yes |
+| Automated tests | All layers pass locally | Yes |
+| GitHub Actions | Passes on GitHub | **No: needs a push** |
+
+## v0.2 tasks
+
+| Task | Done |
+|---|---|
+| Users and token checking, with locally signed keys | Yes |
+| Profile, including retention choices that default to off | Yes, API only. Nothing is stored yet for them to control |
+| Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
+| Sign-in in the web page | No |
+| Practice screens for sessions, attempts and settings | No |
+| Camera preview and recording, including denied permission | No |
+| Upload with limits, through a local storage adapter | No |
+| Idempotency keys for creating sessions | No |
+
+## Portfolio evidence
+
+Evidence is linked from where it lives: the audit, these diagrams, the decision records in document 14, and the tests. Benchmarks and fault-injection reports are added when they have been run.

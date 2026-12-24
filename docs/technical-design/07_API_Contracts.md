@@ -1,0 +1,49 @@
+# 7. API contracts
+
+The exact contract is `shared/contracts/openapi.json`, generated from the code. TypeScript types are generated from that file. If a Python response changes and the front end does not, a test or the compiler fails.
+
+## Implemented
+
+| Request | Success | Failure |
+|---|---|---|
+| `GET /healthz` | 200: the process is running | |
+| `GET /readyz` | 200: database reachable, migrations applied | 503 |
+| `GET /api/v1/capabilities` | 200 | |
+| `GET /api/v1/techniques` | 200 | 503 |
+| `GET /api/v1/techniques/{id}` | 200 | 404, 422, 503 |
+
+These need a sign-in token, and can also return 401 and 503:
+
+| Request | Success | Other failures |
+|---|---|---|
+| `GET /api/v1/users/me` | 200; creates the account on first use | |
+| `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
+| `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
+| `POST /api/v1/sessions` | 201 | 422 |
+| `GET /api/v1/sessions/{id}` | 200 | 404 |
+| `PATCH /api/v1/sessions/{id}` | 200; completes or cancels | 404, 409 |
+| `DELETE /api/v1/sessions/{id}` | 204 | 404 |
+| `GET /api/v1/sessions/{id}/attempts` | 200 | 404 |
+| `POST /api/v1/sessions/{id}/attempts` | 201 | 404, 409 |
+| `PATCH /api/v1/attempts/{id}` | 200; completes or discards | 404, 409 |
+
+Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
+
+The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
+
+## Errors
+
+```json
+{
+  "error": { "code": "TECHNIQUE_NOT_FOUND", "message": "No technique has this ID.", "retryable": false },
+  "request_id": "9f1c..."
+}
+```
+
+Clients branch on `code`, never on `message`. `retryable` tells the interface whether to offer "Try again". The request ID is also in the `X-Request-ID` header and in the logs. Validation errors name the field but do not repeat the submitted value.
+
+## Proposed conventions
+
+- Creating server analysis returns 202. Creating a run that waits for a browser result returns 201.
+- Creation requests accept an `Idempotency-Key`, so a retry does not create a duplicate.
+- Lists that can grow use cursor pagination. The technique catalog is small and is returned whole.
