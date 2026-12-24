@@ -2,7 +2,7 @@
 
 A web app that helps dancers practise, see what happened in their movement, and choose what to work on next.
 
-**Status: v0.2 in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié with your camera and watch it back; the video never leaves your browser. Movement analysis and feedback are not built yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
+**Status: v0.2 in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié or choose a video, and watch it back. The video leaves your browser only if you choose to keep it. Movement analysis and feedback are not built yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
 
 ## Run it
 

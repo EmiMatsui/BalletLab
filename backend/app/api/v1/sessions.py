@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
 from app.core.auth import AUTH_ERRORS, CurrentUser
 from app.core.db import SessionDep
@@ -54,8 +54,10 @@ def end_session(
 
 
 @router.delete("/{session_id}", status_code=204, responses=NOT_FOUND)
-def delete_session(user: CurrentUser, db: SessionDep, session_id: uuid.UUID) -> None:
-    practice.delete_session(db, user.id, session_id)
+def delete_session(
+    request: Request, user: CurrentUser, db: SessionDep, session_id: uuid.UUID
+) -> None:
+    practice.delete_session(db, request.app.state.storage, user.id, session_id)
 
 
 @router.get("/{session_id}/attempts", responses=NOT_FOUND)

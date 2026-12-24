@@ -3,7 +3,7 @@
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API and camera practice done; real sign-in, settings and upload remain |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API, camera practice and upload done; real sign-in, past sessions and settings remain |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -31,12 +31,12 @@
 | Task | Done |
 |---|---|
 | Users and token checking, with locally signed keys | Yes |
-| Profile, including retention choices that default to off | Yes, API only. Nothing is stored yet for them to control |
+| Profile, including retention choices that default to off | Yes. Keeping raw video works in the page; the rest is API only |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
 | Sign-in in the web page | Local test tokens only |
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
 | Screens for past sessions and settings | No |
-| Upload with limits, through a local storage adapter | No |
+| Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | No |
 
 ## Portfolio evidence

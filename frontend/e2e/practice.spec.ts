@@ -1,12 +1,62 @@
 import { expect, type Page, test } from "@playwright/test";
 
-const token = process.env.E2E_TOKEN ?? "";
+// These tests leave their sessions, and one small generated clip per run, with
+// the made-up users e2e-desktop and e2e-phone.
+
+/** One user per screen size, so tests running together do not share settings. */
+function headersFor() {
+  const token = process.env[`E2E_TOKEN_${test.info().project.name.toUpperCase()}`] ?? "";
+  expect(token, "Run with `make e2e`, which creates test tokens").not.toBe("");
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function setKeepVideos(page: Page, keep: boolean) {
+  const response = await page.request.patch("/api/v1/users/me/profile", {
+    headers: headersFor(),
+    data: { keep_raw_video: keep },
+  });
+  expect(response.status()).toBe(200);
+}
 
 async function signIn(page: Page) {
-  expect(token, "Run with `make e2e`, which creates a test token").not.toBe("");
   await page.goto("/#/practice");
+  const token = headersFor().Authorization.replace("Bearer ", "");
   await page.getByLabel("Local test token").fill(token);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function screenshot(page: Page, name: string) {
+  const folder = process.env.SHOT;
+  if (!folder) return;
+  await page.screenshot({ path: `${folder}/${name}-${test.info().project.name}.png`, fullPage: true });
+}
+
+/** Films a moving square in the browser, so no real video is needed. */
+async function makeClip(page: Page, seconds: number) {
+  const clip = await page.evaluate(async (length) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 240 });
+    const pen = canvas.getContext("2d");
+    const type = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+    const recorder = new MediaRecorder(canvas.captureStream(15), { mimeType: type });
+    const parts: Blob[] = [];
+    recorder.ondataavailable = (event) => parts.push(event.data);
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+    let x = 0;
+    const timer = setInterval(() => {
+      if (!pen) return;
+      pen.fillStyle = "white";
+      pen.fillRect(0, 0, 320, 240);
+      pen.fillStyle = "black";
+      pen.fillRect((x += 5) % 300, 100, 20, 40);
+    }, 50);
+    recorder.start();
+    await new Promise((resolve) => setTimeout(resolve, length * 1000));
+    recorder.stop();
+    await stopped;
+    clearInterval(timer);
+    return { type, bytes: Array.from(new Uint8Array(await new Blob(parts).arrayBuffer())) };
+  }, seconds);
+  return { name: "plie", mimeType: clip.type, buffer: Buffer.from(clip.bytes) };
 }
 
 test("blocked camera is explained", async ({ page }) => {
@@ -17,6 +67,7 @@ test("blocked camera is explained", async ({ page }) => {
 
 test("records with the camera, plays it back, and uploads no video", async ({ page, context }) => {
   await context.grantPermissions(["camera"]);
+  await setKeepVideos(page, false);
   const sent: { type: string; bytes: number }[] = [];
   page.on("request", (request) => {
     if (!request.url().startsWith("http")) return;
@@ -29,11 +80,10 @@ test("records with the camera, plays it back, and uploads no video", async ({ pa
   await page.getByRole("button", { name: "Start recording" }).click();
   const session = (await (await created).json()) as { id: string };
   await expect(page.getByRole("timer")).toHaveText("0:02");
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/rec-${test.info().project.name}.png` });
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByRole("status")).toContainText("Attempt 1 noted");
+  await expect(page.getByRole("status")).toContainText("Attempt 1 noted, without its video.");
 
-  const video = page.getByLabel("Your recording");
+  const video = page.getByLabel("Your video");
   const played = await video.evaluate(async (element: HTMLVideoElement) => {
     await element.play();
     return { width: element.videoWidth, duration: element.duration };
@@ -48,7 +98,6 @@ test("records with the camera, plays it back, and uploads no video", async ({ pa
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/review-${test.info().project.name}.png`, fullPage: true });
 
   await page.getByRole("button", { name: "Finish practice" }).click();
   await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
@@ -59,8 +108,46 @@ test("records with the camera, plays it back, and uploads no video", async ({ pa
     expect(type).toBe("application/json");
     expect(bytes).toBeLessThan(500);
   }
-  const headers = { Authorization: `Bearer ${token}` };
-  const saved = await page.request.get(`/api/v1/sessions/${session.id}`, { headers });
+  const saved = await page.request.get(`/api/v1/sessions/${session.id}`, { headers: headersFor() });
   expect(((await saved.json()) as { status: string }).status).toBe("completed");
-  await page.request.delete(`/api/v1/sessions/${session.id}`, { headers });
+});
+
+test("a chosen video is sent only after opting in", async ({ page }) => {
+  await setKeepVideos(page, false);
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/assets")) uploads.push(request.method());
+  });
+  await signIn(page);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  await screenshot(page, "setup");
+
+  await file.setInputFiles({ name: "fake.mp4", mimeType: "video/mp4", buffer: Buffer.from("no") });
+  await expect(page.getByRole("alert")).toContainText("cannot play that video");
+
+  const clip = await makeClip(page, 2);
+  await file.setInputFiles(clip);
+  await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
+  expect(uploads).toEqual([]);
+
+  await page.getByRole("button", { name: "Another attempt" }).click();
+  await page.getByLabel(/Keep my videos/).click(); // shows as on once the server confirms
+  await expect(page.getByLabel(/Keep my videos/)).toBeChecked();
+  await expect(page.getByText(/are sent to the server/)).toBeVisible();
+  const sent = page.waitForResponse((r) => r.request().method() === "PUT");
+  await file.setInputFiles(clip);
+  const asset = (await (await sent).json()) as { id: string; duration_ms: number };
+  await expect(page.getByText("Your video is kept on the server.")).toBeVisible();
+  await screenshot(page, "kept");
+  expect(asset.duration_ms).toBeGreaterThan(1000);
+  expect(asset.duration_ms).toBeLessThan(4000);
+  const kept = await page.request.get(`/api/v1/assets/${asset.id}/content`, {
+    headers: headersFor(),
+  });
+  expect((await kept.body()).equals(clip.buffer)).toBe(true);
+
+  await page.getByRole("button", { name: "Finish practice" }).click();
+  await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+  await setKeepVideos(page, false);
 });

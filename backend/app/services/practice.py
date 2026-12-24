@@ -17,8 +17,10 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.core.storage import LocalStorage
 from app.models import Attempt, PracticeSession, Technique
 from app.schemas.practice import AttemptCreate, AttemptUpdate, SessionCreate, SessionUpdate
+from app.services.media import delete_session_files
 
 ENDED = ("completed", "cancelled")
 
@@ -96,8 +98,12 @@ def end_session(
     return practice
 
 
-def delete_session(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
-    db.delete(get_session(db, user_id, session_id, lock=True))
+def delete_session(
+    db: Session, storage: LocalStorage | None, user_id: uuid.UUID, session_id: uuid.UUID
+) -> None:
+    practice = get_session(db, user_id, session_id, lock=True)
+    delete_session_files(db, storage, session_id)
+    db.delete(practice)
     db.commit()
 
 

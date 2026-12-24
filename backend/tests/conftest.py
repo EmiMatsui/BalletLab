@@ -122,8 +122,16 @@ def migrated_database(migrated_template: str, monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.fixture
-def client(migrated_database: str, auth_settings: dict[str, Any]) -> Iterator[TestClient]:
-    with TestClient(app_for(migrated_database, **auth_settings)) as client:
+def video_folder(tmp_path: Path) -> Path:
+    return tmp_path / "videos"
+
+
+@pytest.fixture
+def client(
+    migrated_database: str, auth_settings: dict[str, Any], video_folder: Path
+) -> Iterator[TestClient]:
+    app = app_for(migrated_database, asset_dir=video_folder, **auth_settings)
+    with TestClient(app) as client:
         yield client
 
 

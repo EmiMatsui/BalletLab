@@ -29,6 +29,7 @@ def test_capabilities_do_not_advertise_unbuilt_features(offline_client: TestClie
     body = offline_client.get("/api/v1/capabilities").json()
     assert body["profile"] == "full_local"
     assert body["analysis"] == {"browser": False, "server": False}
+    assert body["video"]["storage"] is False
     assert len(body["practice_modes"]) == 4
     assert not any(mode["available"] for mode in body["practice_modes"])
 

@@ -30,6 +30,10 @@
 
 **ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
 
+**ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
+
+**ADR-16: PyAV checks videos in a separate process.** Only decoding shows that a file is a real video, and parsers have security bugs, so they are kept apart from the server. Cost: a larger image, and a short wait after each upload.
+
 ## Open questions
 
 | # | Question | Needed by |

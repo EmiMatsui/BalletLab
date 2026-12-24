@@ -3,9 +3,9 @@
 | Layer | Tool | What it proves today |
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
-| Integration | Pytest with PostgreSQL | Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
+| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. At desktop and phone width, in Chrome only |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -14,6 +14,10 @@
 - **Missing test database is a failure, not a skip.** A skipped test looks like a pass.
 
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
+
+- **No real recordings.** Every test video is generated while the tests run.
+
+**Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 
 ## Deliberate breaks
 

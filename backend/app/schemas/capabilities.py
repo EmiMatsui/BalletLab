@@ -10,6 +10,12 @@ class AnalysisCapabilities(BaseModel):
     server: bool
 
 
+class VideoCapabilities(BaseModel):
+    storage: bool
+    max_bytes: int
+    max_seconds: int
+
+
 class PracticeMode(BaseModel):
     id: Literal["technique_lab", "performance_review", "reference_comparison", "progress_review"]
     name: str
@@ -19,4 +25,5 @@ class PracticeMode(BaseModel):
 class Capabilities(BaseModel):
     profile: DeploymentProfile
     analysis: AnalysisCapabilities
+    video: VideoCapabilities
     practice_modes: list[PracticeMode]

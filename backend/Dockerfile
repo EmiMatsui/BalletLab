@@ -8,7 +8,7 @@ RUN uv sync --frozen --no-dev
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
-RUN useradd --system --no-create-home ballet
+RUN useradd --system --no-create-home ballet && mkdir /srv/videos && chown ballet /srv/videos
 USER ballet
 EXPOSE 8000
 CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

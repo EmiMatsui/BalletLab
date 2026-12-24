@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     db_connect_timeout_s: int = Field(default=3, ge=1, le=30)
 
+    # Where kept videos live. Without it, this server refuses to keep any.
+    asset_dir: Path | None = None
+    max_video_bytes: int = Field(default=200_000_000, gt=0)
+    max_video_seconds: int = Field(default=60, gt=0, le=600)
+    user_quota_bytes: int = Field(default=2_000_000_000, gt=0)
+
     # Public keys that verify sign-in tokens: a provider's URL, or a local
     # file for development. With neither, private endpoints refuse everyone.
     auth_issuer: str | None = None

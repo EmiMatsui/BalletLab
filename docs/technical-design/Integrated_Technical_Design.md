@@ -18,7 +18,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts and the camera practice screen are **implemented**. Real sign-in, settings screens and video upload are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts the camera practice screen and video upload are **implemented**. Real sign-in and screens for past sessions and settings are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
 
 There are no **measured** performance results yet.
 
@@ -88,6 +88,8 @@ stateDiagram-v2
   Ready --> Finished
   Review --> Finished
 ```
+
+Instead of recording, the dancer can choose a video from the device. It goes straight to Review. With "Keep my videos on the server" turned on, Review also sends the video and offers to delete it again.
 
 The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.
 
@@ -298,6 +300,10 @@ The same history always gives the same recommendation. Reset and deletion remove
 | `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
 | `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
 
+### Kept videos (migration `0003`)
+
+`media_assets` holds one row per kept video: type, size, checksum, length and state (`pending` or `ready`). An attempt has at most one. The file itself is in a private folder, under a random name.
+
 An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
 
 ```mermaid
@@ -333,7 +339,7 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2, remaining | media_assets, idempotency_keys |
+| v0.2, remaining | idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |
@@ -376,6 +382,12 @@ These need a sign-in token, and can also return 401 and 503:
 | `GET /api/v1/sessions/{id}/attempts` | 200 | 404 |
 | `POST /api/v1/sessions/{id}/attempts` | 201 | 404, 409 |
 | `PATCH /api/v1/attempts/{id}` | 200; completes or discards | 404, 409 |
+
+| `GET /api/v1/attempts/{id}/assets` | 200 | 404 |
+| `POST /api/v1/attempts/{id}/assets` | 201; reserves space for a video | 403, 404, 409, 413 |
+| `PUT /api/v1/assets/{id}/content` | 200; receives and checks the video | 403, 404, 408, 409, 422 |
+| `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
+| `DELETE /api/v1/assets/{id}` | 204 | 404 |
 
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
 
@@ -477,10 +489,22 @@ The owner comes from the token and is part of each database query, not a check a
 ### Camera
 
 - The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
-- The video stays in the browser tab's memory. The server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos, the server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
 - Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
 
+### Kept videos
+
+- Keeping is off by default. The page follows the choice, and the API enforces it, both before and after the upload.
+- A file is judged by its content, not its name or declared type. Size, length, picture size and the total per person are limited.
+- The video parser runs in a separate process with time and memory limits and no access to the server's settings. The memory limit applies on Linux, which includes the containers.
+- If the check itself breaks, the video is not kept, and the dancer is told to try again.
+- Files have random names, are served only to their owner, and are never cached.
+- The database row exists before the file, and the file is deleted before the row. A crash cannot leave a video that its owner is unable to find and delete.
+
 ### Known gaps
+
+- Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
+- Turning off "keep" does not delete earlier videos. There is no screen yet for finding them again, only the API.
 
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" on the server.
@@ -532,9 +556,9 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 | Layer | Tool | What it proves today |
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
-| Integration | Pytest with PostgreSQL | Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
+| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. At desktop and phone width, in Chrome only |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -543,6 +567,10 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 - **Missing test database is a failure, not a skip.** A skipped test looks like a pass.
 
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
+
+- **No real recordings.** Every test video is generated while the tests run.
+
+**Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 
 ## Deliberate breaks
 
@@ -565,6 +593,8 @@ flowchart LR
 
 `make up` starts the services in this order. Migrations run in their own container, because several API copies starting together would otherwise race to migrate.
 
+Kept videos live in the Docker volume `video-data`. `docker compose down` keeps them; `docker compose down -v` deletes them and the database.
+
 Lockfiles (`uv.lock`, `package-lock.json`) fix dependency versions. The front-end image is for development only; a production image waits for the hosting decision.
 
 ## CI, written but not yet run on GitHub
@@ -584,7 +614,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API and camera practice done; real sign-in, settings and upload remain |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API, camera practice and upload done; real sign-in, past sessions and settings remain |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -612,12 +642,12 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Task | Done |
 |---|---|
 | Users and token checking, with locally signed keys | Yes |
-| Profile, including retention choices that default to off | Yes, API only. Nothing is stored yet for them to control |
+| Profile, including retention choices that default to off | Yes. Keeping raw video works in the page; the rest is API only |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
 | Sign-in in the web page | Local test tokens only |
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
 | Screens for past sessions and settings | No |
-| Upload with limits, through a local storage adapter | No |
+| Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | No |
 
 ## Portfolio evidence
@@ -655,6 +685,10 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
 
 **ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
+
+**ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
+
+**ADR-16: PyAV checks videos in a separate process.** Only decoding shows that a file is a real video, and parsers have security bugs, so they are kept apart from the server. Cost: a larger image, and a short wait after each upload.
 
 ## Open questions
 

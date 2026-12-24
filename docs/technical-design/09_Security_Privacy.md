@@ -26,10 +26,22 @@ The owner comes from the token and is part of each database query, not a check a
 ### Camera
 
 - The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
-- The video stays in the browser tab's memory. The server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos, the server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
 - Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
 
+### Kept videos
+
+- Keeping is off by default. The page follows the choice, and the API enforces it, both before and after the upload.
+- A file is judged by its content, not its name or declared type. Size, length, picture size and the total per person are limited.
+- The video parser runs in a separate process with time and memory limits and no access to the server's settings. The memory limit applies on Linux, which includes the containers.
+- If the check itself breaks, the video is not kept, and the dancer is told to try again.
+- Files have random names, are served only to their owner, and are never cached.
+- The database row exists before the file, and the file is deleted before the row. A crash cannot leave a video that its owner is unable to find and delete.
+
 ### Known gaps
+
+- Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
+- Turning off "keep" does not delete earlier videos. There is no screen yet for finding them again, only the API.
 
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" on the server.

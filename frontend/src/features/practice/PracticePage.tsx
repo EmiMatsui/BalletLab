@@ -1,20 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getTechniques, type UserApi } from "../../services/api";
+import { ApiError, type Capabilities, getCapabilities, getTechniques, type UserApi } from "../../services/api";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
+import { KeepVideo } from "./KeepVideo";
 import { type Recording, startRecording } from "./recorder";
+import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "./videoFile";
 
 export const COUNTDOWN_S = 5;
-/** Keeps the video, which lives in memory, to a bounded size. */
+/** Keeps a recording, which lives in memory, to a bounded size. */
 export const MAX_RECORDING_S = 60;
+
+type Source = "camera" | "upload";
 
 type Phase =
   | { name: "setup" }
   | { name: "opening" }
+  | { name: "checking" }
   | { name: "ready" }
   | { name: "countdown"; left: number }
   | { name: "starting" }
   | { name: "recording"; seconds: number }
-  | { name: "review"; url: string; attemptId: string; save: "saving" | "saved" | "failed" }
+  | {
+      name: "review";
+      url: string;
+      video: Blob;
+      source: Source;
+      attemptId: string;
+      save: "saving" | "saved" | "failed";
+    }
   | { name: "finished" };
 
 interface Props {
@@ -30,6 +42,11 @@ export function PracticePage({ api, onSignedOut }: Props) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [goal, setGoal] = useState("");
   const [attempts, setAttempts] = useState(0);
+  // Unknown until loaded. Unknown means nothing is sent.
+  const [limits, setLimits] = useState<Capabilities["video"] | null>(null);
+  const [keep, setKeep] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
 
   // Things that must be released on leaving, whatever phase the page is in.
   const held = useRef<{
@@ -80,13 +97,30 @@ export function PracticePage({ api, onSignedOut }: Props) {
     };
   }, [abandonAttempt]);
 
+  useEffect(() => {
+    let current = true;
+    Promise.all([getCapabilities(), api.getProfile()]).then(
+      ([capabilities, profile]) => {
+        if (!current) return;
+        setLimits(capabilities.video);
+        setKeep(capabilities.video.storage && profile.keep_raw_video);
+      },
+      () => {
+        if (current) setProblem("Your settings could not be loaded. Videos will not be sent.");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+
   /** Show the problem and return to a phase the dancer can continue from. */
   const fail = (error: unknown, next: Phase) => {
     if (error instanceof ApiError && ["TOKEN_EXPIRED", "INVALID_TOKEN"].includes(error.code)) {
       onSignedOut(error.message);
       return;
     }
-    const known = error instanceof ApiError || error instanceof CameraError;
+    const known = error instanceof ApiError || error instanceof CameraError || error instanceof VideoFileError;
     setProblem(known ? error.message : "Something went wrong. Try again.");
     setPhase(next);
   };
@@ -115,34 +149,79 @@ export function PracticePage({ api, onSignedOut }: Props) {
     }
   };
 
-  const saveAttempt = async (attemptId: string, url: string) => {
-    setPhase({ name: "review", url, attemptId, save: "saving" });
+  const saveAttempt = async (shown: Omit<Extract<Phase, { name: "review" }>, "name" | "save">) => {
+    const { attemptId } = shown;
+    setPhase({ name: "review", ...shown, save: "saving" });
     try {
       await api.completeAttempt(attemptId);
       if (!held.current.open) return;
       setProblem("");
       setAttempts((n) => n + 1);
-      setPhase({ name: "review", url, attemptId, save: "saved" });
+      setPhase({ name: "review", ...shown, save: "saved" });
     } catch (error) {
       // The video is still in memory, so keep showing it.
-      if (held.current.open) fail(error, { name: "review", url, attemptId, save: "failed" });
+      if (held.current.open) fail(error, { name: "review", ...shown, save: "failed" });
+    }
+  };
+
+  const startAttempt = async (source: Source) => {
+    if (!held.current.sessionId) {
+      const plie = (await getTechniques()).items.find((t) => t.slug === "plie");
+      const session = await api.createSession({
+        mode: "technique_lab",
+        technique_id: plie?.id,
+        goal: goal.trim() || null,
+      });
+      held.current.sessionId = session.id;
+    }
+    const attempt = await api.startAttempt(held.current.sessionId, source);
+    held.current.attemptId = attempt.id;
+    return attempt;
+  };
+
+  const takeFile = async (file: File | undefined) => {
+    if (!file || !limits) return;
+    setProblem("");
+    forgetVideo();
+    setPhase({ name: "checking" });
+    try {
+      const url = await openVideoFile(file, limits);
+      if (!held.current.open) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      held.current.url = url;
+      const attempt = await startAttempt("upload");
+      if (!held.current.open) {
+        abandonAttempt();
+        return;
+      }
+      held.current.attemptId = null;
+      await saveAttempt({ attemptId: attempt.id, url, video: file, source: "upload" });
+    } catch (error) {
+      if (!held.current.open) return;
+      forgetVideo();
+      fail(error, { name: "setup" });
+    }
+  };
+
+  const changeKeep = async (wanted: boolean) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      const profile = await api.setKeepVideos(wanted);
+      if (held.current.open) setKeep(profile.keep_raw_video);
+    } catch (error) {
+      if (held.current.open) fail(error, phase);
+    } finally {
+      setBusy(false);
     }
   };
 
   const recordAttempt = async () => {
     setPhase({ name: "starting" });
     try {
-      if (!held.current.sessionId) {
-        const plie = (await getTechniques()).items.find((t) => t.slug === "plie");
-        const session = await api.createSession({
-          mode: "technique_lab",
-          technique_id: plie?.id,
-          goal: goal.trim() || null,
-        });
-        held.current.sessionId = session.id;
-      }
-      const attempt = await api.startAttempt(held.current.sessionId);
-      held.current.attemptId = attempt.id;
+      const attempt = await startAttempt("camera");
       if (!held.current.open || !isLive(held.current.stream) || !held.current.stream) {
         abandonAttempt();
         if (held.current.open) {
@@ -174,7 +253,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
       held.current.recording = null;
       held.current.attemptId = null;
       held.current.url = URL.createObjectURL(video);
-      await saveAttempt(attempt.id, held.current.url);
+      await saveAttempt({ attemptId: attempt.id, url: held.current.url, video, source: "camera" });
     } catch (error) {
       abandonAttempt();
       if (held.current.open) fail(error, { name: "ready" });
@@ -206,20 +285,33 @@ export function PracticePage({ api, onSignedOut }: Props) {
     setPhase({ name: "ready" });
   };
 
-  const finish = async () => {
-    const before = phase;
+  const backToSetup = () => {
     setProblem("");
+    forgetVideo();
+    setPhase({ name: "setup" });
+  };
+
+  const finish = async () => {
+    // The camera goes off at once, however long the server takes.
+    closeCamera(held.current.stream);
+    held.current.stream = null;
+    setStream(null);
+    const before: Phase = phase.name === "review" ? phase : { name: "setup" };
+    setPhase(before);
+    setProblem("");
+    setBusy(true);
+    setFinishing(true);
     try {
       if (held.current.sessionId) await api.completeSession(held.current.sessionId);
       if (!held.current.open) return;
       held.current.sessionId = null;
-      closeCamera(held.current.stream);
-      held.current.stream = null;
-      setStream(null);
       forgetVideo();
       setPhase({ name: "finished" });
     } catch (error) {
       if (held.current.open) fail(error, before);
+    } finally {
+      setBusy(false);
+      setFinishing(false);
     }
   };
 
@@ -230,8 +322,12 @@ export function PracticePage({ api, onSignedOut }: Props) {
       <p>
         <a href="#/">Back to home</a>
       </p>
-      <h1>Record a plié</h1>
-      <p>Your video stays in this browser tab. It is not uploaded, and it is gone when you leave.</p>
+      <h1>Practice a plié</h1>
+      <p>
+        {keep
+          ? "Videos you record or choose are sent to the server and kept until you delete them."
+          : "Your video stays in this browser tab. It is not uploaded, and it is gone when you leave."}
+      </p>
       {problem && (
         <p role="alert" className="notice">
           {problem}
@@ -248,11 +344,49 @@ export function PracticePage({ api, onSignedOut }: Props) {
             disabled={attempts > 0}
             onChange={(event) => setGoal(event.target.value)}
           />
+          {limits?.storage && (
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={keep}
+                disabled={busy}
+                onChange={(event) => void changeKeep(event.target.checked)}
+              />
+              <span>
+                Keep my videos on the server
+                <span className="detail">
+                  {" "}
+                  Off means nothing is sent. Turning it off does not delete videos you already kept.
+                </span>
+              </span>
+            </label>
+          )}
+          <h2>Record</h2>
           <p>Place the camera so your whole body, from head to feet, is in the picture.</p>
+          <button disabled={busy} onClick={() => void turnOnCamera()}>
+            Turn on camera
+          </button>
+          <h2>Or choose a video</h2>
+          {/* The browser's own file button follows the computer's language, so it is
+              hidden and the label is the button. The keyboard still reaches the input. */}
+          <label className="button file">
+            Choose a video from this device
+            <input
+              type="file"
+              accept={ACCEPTED_TYPES.join(",")}
+              disabled={!limits || busy}
+              onChange={(event) => void takeFile(event.target.files?.[0])}
+            />
+          </label>
+          {limits && (
+            <p className="detail">
+              MP4, MOV or WebM, up to {limits.max_seconds} seconds and{" "}
+              {Math.floor(limits.max_bytes / 1_000_000)} MB.
+            </p>
+          )}
           <div className="actions">
-            <button onClick={() => void turnOnCamera()}>Turn on camera</button>
             {attempts > 0 && (
-              <button className="secondary" onClick={() => void finish()}>
+              <button className="secondary" disabled={busy} onClick={() => void finish()}>
                 Finish practice
               </button>
             )}
@@ -260,9 +394,13 @@ export function PracticePage({ api, onSignedOut }: Props) {
         </section>
       )}
 
+      {finishing && <p role="status">Finishing…</p>}
+
       {phase.name === "opening" && (
         <p role="status">Waiting for the camera. Your browser may ask for permission.</p>
       )}
+
+      {phase.name === "checking" && <p role="status">Checking the video…</p>}
 
       {showPreview && (
         <section aria-label="Camera">
@@ -322,27 +460,48 @@ export function PracticePage({ api, onSignedOut }: Props) {
         <section aria-label="Review">
           <h2>Watch it back</h2>
           <div className="stage">
-            <video src={phase.url} controls playsInline aria-label="Your recording" />
+            <video src={phase.url} controls playsInline aria-label="Your video" />
           </div>
-          <p className="detail">
-            This is how others see you, so left and right are swapped compared with the preview. The
-            camera stays on until you finish.
-          </p>
+          {phase.source === "camera" && (
+            <p className="detail">
+              This is how others see you, so left and right are swapped compared with the preview.
+              The camera stays on until you finish.
+            </p>
+          )}
           {phase.save === "saving" && <p role="status">Saving the attempt…</p>}
-          {phase.save === "saved" && <p role="status">Attempt {attempts} noted, without its video.</p>}
+          {phase.save === "saved" && (
+            <p role="status">
+              Attempt {attempts} noted{keep ? "." : ", without its video."}
+            </p>
+          )}
+          {phase.save === "saved" && keep && (
+            <KeepVideo
+              key={phase.attemptId}
+              api={api}
+              attemptId={phase.attemptId}
+              video={phase.video}
+              onBusy={setBusy}
+            />
+          )}
           <div className="actions">
             {phase.save === "failed" ? (
-              <button onClick={() => void saveAttempt(phase.attemptId, phase.url)}>
+              <button onClick={() => void saveAttempt(phase)}>
                 Save attempt again
               </button>
             ) : (
               <>
-                <button disabled={phase.save === "saving"} onClick={startCountdown}>
-                  Record again
-                </button>
+                {phase.source === "camera" ? (
+                  <button disabled={busy || phase.save === "saving"} onClick={startCountdown}>
+                    Record again
+                  </button>
+                ) : (
+                  <button disabled={busy || phase.save === "saving"} onClick={backToSetup}>
+                    Another attempt
+                  </button>
+                )}
                 <button
                   className="secondary"
-                  disabled={phase.save === "saving"}
+                  disabled={busy || phase.save === "saving"}
                   onClick={() => void finish()}
                 >
                   Finish practice
@@ -357,8 +516,8 @@ export function PracticePage({ api, onSignedOut }: Props) {
         <section aria-label="Finished">
           <h2>Practice finished</h2>
           <p role="status">
-            {attempts === 1 ? "1 attempt" : `${attempts} attempts`} recorded. The camera is off and
-            the videos are gone.
+            {attempts === 1 ? "1 attempt" : `${attempts} attempts`} noted. The camera is off, and the
+            videos are gone from this browser.
           </p>
           <a className="button" href="#/">
             Back to home

@@ -1,7 +1,15 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
+import { openVideoFile, VideoFileError } from "./videoFile";
 import { COUNTDOWN_S, MAX_RECORDING_S, PracticePage } from "./PracticePage";
+
+vi.mock("./videoFile", async (original) => ({
+  ...(await original<typeof import("./videoFile")>()),
+  openVideoFile: vi.fn(), // jsdom cannot read videos; the browser tests cover this
+}));
+
+const video = { storage: true, max_bytes: 200_000_000, max_seconds: 60 };
 
 class FakeTrack extends EventTarget {
   readyState = "live";
@@ -48,6 +56,7 @@ beforeEach(() => {
     const tracks = [track]; // each stream keeps its own camera
     return Promise.resolve({ getTracks: () => tracks, getVideoTracks: () => tracks });
   });
+  vi.mocked(openVideoFile).mockReset().mockResolvedValue("blob:file");
   let attempt = 0;
   api = {
     getMe: vi.fn(),
@@ -56,12 +65,23 @@ beforeEach(() => {
     startAttempt: vi.fn(() => Promise.resolve({ id: `attempt-${++attempt}` })),
     completeAttempt: vi.fn().mockResolvedValue({}),
     discardAttempt: vi.fn().mockResolvedValue({}),
+    getProfile: vi.fn().mockResolvedValue({ keep_raw_video: false }),
+    setKeepVideos: vi.fn((keep: boolean) => Promise.resolve({ keep_raw_video: keep })),
+    registerVideo: vi.fn().mockResolvedValue({ id: "asset" }),
+    sendVideo: vi.fn().mockResolvedValue({}),
+    deleteVideo: vi.fn().mockResolvedValue(undefined),
   };
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => Promise.resolve(Response.json({ items: [{ id: "plie-id", slug: "plie" }] }))),
+    vi.fn((path: string) =>
+      Promise.resolve(
+        Response.json(
+          path.endsWith("/capabilities") ? { video } : { items: [{ id: "plie-id", slug: "plie" }] },
+        ),
+      ),
+    ),
   );
   URL.createObjectURL = vi.fn(() => "blob:video");
   URL.revokeObjectURL = revokeObjectURL;
@@ -103,7 +123,7 @@ test("records, reviews, repeats and finishes", async () => {
   expect(screen.getByRole("timer")).toHaveTextContent("0:03");
 
   await click("Stop");
-  expect(screen.getByLabelText("Your recording")).toHaveAttribute("src", "blob:video");
+  expect(screen.getByLabelText("Your video")).toHaveAttribute("src", "blob:video");
   expect(api.completeAttempt).toHaveBeenCalledWith("attempt-1");
 
   await click("Record again");
@@ -116,7 +136,7 @@ test("records, reviews, repeats and finishes", async () => {
   await click("Finish practice");
   expect(api.completeSession).toHaveBeenCalledWith("session");
   expect(track.stop).toHaveBeenCalled();
-  expect(screen.getByRole("status")).toHaveTextContent("2 attempts recorded");
+  expect(screen.getByRole("status")).toHaveTextContent("2 attempts noted");
 });
 
 test.each([
@@ -146,7 +166,7 @@ test("stops by itself at the time limit", async () => {
   await click("Turn on camera");
   await record();
   await advance(MAX_RECORDING_S + 1);
-  expect(screen.getByLabelText("Your recording")).toBeVisible();
+  expect(screen.getByLabelText("Your video")).toBeVisible();
   expect(api.completeAttempt).toHaveBeenCalledTimes(1);
 });
 
@@ -208,7 +228,7 @@ test("a failed save keeps the video and can be retried", async () => {
   await record();
   await click("Stop");
   expect(screen.getByRole("alert")).toHaveTextContent("No connection.");
-  expect(screen.getByLabelText("Your recording")).toBeVisible();
+  expect(screen.getByLabelText("Your video")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Record again" })).not.toBeInTheDocument();
   await click("Save attempt again");
   expect(screen.getByRole("status")).toHaveTextContent("Attempt 1 noted");
@@ -240,7 +260,7 @@ test("an unplugged camera is explained, and a recording in progress is kept", as
     FakeRecorder.latest.stop(); // browsers stop the recorder when its track ends
   });
   await advance(0);
-  expect(screen.getByLabelText("Your recording")).toBeVisible();
+  expect(screen.getByLabelText("Your video")).toBeVisible();
 
   track = new FakeTrack();
   await click("Record again"); // reopens the camera first
@@ -260,4 +280,121 @@ test("an empty recording is not counted as an attempt", async () => {
   await click("Stop");
   expect(screen.getByRole("alert")).toHaveTextContent("No video was captured");
   expect(api.discardAttempt).toHaveBeenCalledWith("attempt-1");
+});
+
+const file = new File(["video"], "plie.mov", { type: "video/quicktime" });
+const choose = async () => {
+  fireEvent.change(screen.getByLabelText("Choose a video from this device"), { target: { files: [file] } });
+  await advance(0);
+};
+
+test("a chosen video is reviewed, and not sent by default", async () => {
+  open();
+  await advance(0);
+  expect(screen.getByLabelText(/Keep my videos/)).not.toBeChecked();
+  await choose();
+  expect(api.startAttempt).toHaveBeenCalledWith("session", "upload");
+  expect(screen.getByLabelText("Your video")).toHaveAttribute("src", "blob:file");
+  expect(screen.getByRole("status")).toHaveTextContent("without its video");
+  expect(api.registerVideo).not.toHaveBeenCalled();
+  expect(getUserMedia).not.toHaveBeenCalled();
+  await click("Another attempt");
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:file");
+  expect(screen.getByLabelText("Choose a video from this device")).toBeVisible();
+});
+
+test("a refused file is explained and creates no attempt", async () => {
+  vi.mocked(openVideoFile).mockRejectedValueOnce(new VideoFileError("Too long."));
+  open();
+  await advance(0);
+  await choose();
+  expect(screen.getByRole("alert")).toHaveTextContent("Too long.");
+  expect(api.createSession).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Choose a video from this device")).toBeEnabled();
+});
+
+test("with keeping turned on, a video is sent and can be deleted", async () => {
+  open();
+  await advance(0);
+  fireEvent.click(screen.getByLabelText(/Keep my videos/));
+  await advance(0);
+  expect(api.setKeepVideos).toHaveBeenCalledWith(true);
+  expect(screen.getByText(/are sent to the server/)).toBeVisible();
+  await choose();
+  expect(api.registerVideo.mock.calls[0]?.slice(0, 3)).toEqual([
+    "attempt-1",
+    "video/quicktime",
+    file.size,
+  ]);
+  expect(api.sendVideo.mock.calls[0]?.slice(0, 2)).toEqual(["asset", file]);
+  expect(screen.getByText("Your video is kept on the server.")).toBeVisible();
+  await click("Delete it from the server");
+  expect(api.deleteVideo).toHaveBeenCalledWith("asset");
+  expect(screen.getByText(/was deleted from the server/)).toBeVisible();
+});
+
+test("camera recordings follow the same choice", async () => {
+  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  open();
+  await advance(0);
+  await click("Turn on camera");
+  await record();
+  await click("Stop");
+  expect(api.registerVideo.mock.calls[0]?.[1]).toBe("video/mp4");
+  expect(api.sendVideo).toHaveBeenCalledTimes(1);
+});
+
+test("a failed upload is explained and can be sent again", async () => {
+  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  api.sendVideo.mockRejectedValueOnce(new ApiError("VIDEO_CHECK_FAILED", "Could not check.", true));
+  open();
+  await advance(0);
+  await choose();
+  expect(screen.getByRole("alert")).toHaveTextContent("was not kept. Could not check.");
+  await click("Send again");
+  expect(screen.getByText("Your video is kept on the server.")).toBeVisible();
+});
+
+test("leaving stops an upload, and other buttons wait for it", async () => {
+  api.getProfile.mockResolvedValue({ keep_raw_video: true });
+  api.sendVideo.mockReturnValue(new Promise(() => undefined));
+  const page = open();
+  await advance(0);
+  await choose();
+  expect(screen.getByRole("button", { name: "Finish practice" })).toBeDisabled();
+  const signal = api.sendVideo.mock.calls[0]?.[2] as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  page.unmount();
+  expect(signal.aborted).toBe(true);
+});
+
+test("if settings cannot be loaded, nothing is ever sent", async () => {
+  api.getProfile.mockRejectedValue(new ApiError("NETWORK_ERROR", "No connection.", true));
+  open();
+  await advance(0);
+  expect(screen.getByRole("alert")).toHaveTextContent("Videos will not be sent");
+  await click("Turn on camera");
+  await record();
+  await click("Stop");
+  expect(api.registerVideo).not.toHaveBeenCalled();
+});
+
+test("finishing turns the camera off at once and survives a server problem", async () => {
+  let refuse: (error: ApiError) => void = () => undefined;
+  api.completeSession.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+  open();
+  await click("Turn on camera");
+  await record();
+  await click("Stop");
+  await click("Finish practice");
+  expect(track.stop).toHaveBeenCalled();
+  expect(screen.getByText("Finishing…")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Finish practice" })).toBeDisabled();
+
+  refuse(new ApiError("NETWORK_ERROR", "No connection.", true));
+  await advance(0);
+  expect(screen.getByRole("alert")).toHaveTextContent("No connection.");
+  expect(screen.getByLabelText("Your video")).toBeVisible();
+  await click("Finish practice");
+  expect(screen.getByRole("heading", { name: "Practice finished" })).toBeVisible();
 });

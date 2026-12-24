@@ -22,6 +22,13 @@ def test_other_users_resources_look_exactly_like_missing_ones(
     attempt = client.post(
         f"{session}/attempts", headers=ALICE, json={"input_source": "camera"}
     ).json()
+    client.patch(f"/api/v1/attempts/{attempt['id']}", headers=ALICE, json={"status": "completed"})
+    attempt = client.get(f"{session}/attempts", headers=ALICE).json()["items"][0]
+    for user in (ALICE, BOB):  # so that only ownership can be the reason for refusing Bob
+        client.patch("/api/v1/users/me/profile", headers=user, json={"keep_raw_video": True})
+    announced = {"content_type": "video/mp4", "size_bytes": 5}
+    assets = f"/api/v1/attempts/{attempt['id']}/assets"
+    asset = client.post(assets, headers=ALICE, json=announced).json()
     before = client.get(session, headers=ALICE).json()
     missing = "00000000-0000-0000-0000-000000000000"
 
@@ -32,6 +39,11 @@ def test_other_users_resources_look_exactly_like_missing_ones(
         ("GET", "/api/v1/sessions/{session}/attempts", None),
         ("POST", "/api/v1/sessions/{session}/attempts", {"input_source": "camera"}),
         ("PATCH", "/api/v1/attempts/{attempt}", {"status": "discarded"}),
+        ("GET", "/api/v1/attempts/{attempt}/assets", None),
+        ("POST", "/api/v1/attempts/{attempt}/assets", announced),
+        ("PUT", "/api/v1/assets/{asset}/content", None),
+        ("GET", "/api/v1/assets/{asset}/content", None),
+        ("DELETE", "/api/v1/assets/{asset}", None),
     ]
     # If a new endpoint takes an ID, it must be added to the list above.
     with_ids = {
@@ -43,14 +55,15 @@ def test_other_users_resources_look_exactly_like_missing_ones(
     assert with_ids == {(method, path) for method, path, _ in requests}
 
     for method, path, body in requests:
-        theirs = path.format(session=session_id, attempt=attempt["id"])
-        nobodys = path.format(session=missing, attempt=missing)
+        theirs = path.format(session=session_id, attempt=attempt["id"], asset=asset["id"])
+        nobodys = path.format(session=missing, attempt=missing, asset=missing)
         answers = [client.request(method, p, headers=BOB, json=body) for p in (theirs, nobodys)]
         assert [a.status_code for a in answers] == [404, 404], f"{method} {path}"
         assert answers[0].json()["error"] == answers[1].json()["error"]
 
     assert client.get(session, headers=ALICE).json() == before
     assert client.get(f"{session}/attempts", headers=ALICE).json()["items"] == [attempt]
+    assert client.get(assets, headers=ALICE).json()["items"] == [asset]
 
 
 def test_lists_and_profiles_are_separate(client: TestClient, new_session: SessionFactory) -> None:

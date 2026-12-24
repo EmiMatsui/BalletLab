@@ -9,6 +9,8 @@ flowchart LR
 
 `make up` starts the services in this order. Migrations run in their own container, because several API copies starting together would otherwise race to migrate.
 
+Kept videos live in the Docker volume `video-data`. `docker compose down` keeps them; `docker compose down -v` deletes them and the database.
+
 Lockfiles (`uv.lock`, `package-lock.json`) fix dependency versions. The front-end image is for development only; a production image waits for the hosting decision.
 
 ## CI, written but not yet run on GitHub

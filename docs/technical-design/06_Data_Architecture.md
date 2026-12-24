@@ -22,6 +22,10 @@
 | `practice_sessions` | Technique Lab needs a technique. An end time exists exactly when the session has ended. |
 | `attempts` | Numbers are unique in a session. At most one attempt is in progress, by a partial unique index. |
 
+### Kept videos (migration `0003`)
+
+`media_assets` holds one row per kept video: type, size, checksum, length and state (`pending` or `ready`). An attempt has at most one. The file itself is in a private folder, under a random name.
+
 An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
 
 ```mermaid
@@ -57,7 +61,7 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.2, remaining | media_assets, idempotency_keys |
+| v0.2, remaining | idempotency_keys |
 | v0.3 | analysis_runs, motion_segments, analysis_metrics |
 | v0.4 | feedback_events, feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |

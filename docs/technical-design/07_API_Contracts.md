@@ -27,6 +27,12 @@ These need a sign-in token, and can also return 401 and 503:
 | `POST /api/v1/sessions/{id}/attempts` | 201 | 404, 409 |
 | `PATCH /api/v1/attempts/{id}` | 200; completes or discards | 404, 409 |
 
+| `GET /api/v1/attempts/{id}/assets` | 200 | 404 |
+| `POST /api/v1/attempts/{id}/assets` | 201; reserves space for a video | 403, 404, 409, 413 |
+| `PUT /api/v1/assets/{id}/content` | 200; receives and checks the video | 403, 404, 408, 409, 422 |
+| `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
+| `DELETE /api/v1/assets/{id}` | 204 | 404 |
+
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused.
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.

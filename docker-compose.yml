@@ -26,6 +26,7 @@ services:
       # Local tokens come from `make dev-token`. Only the public key is mounted.
       BALLET_AUTH_ISSUER: ballet-lab-local
       BALLET_AUTH_JWKS_FILE: /srv/dev-auth/jwks.json
+      BALLET_ASSET_DIR: /srv/videos
     volumes: ["./backend/migrations:/srv/migrations:ro", "./backend/app:/srv/app:ro"]
     depends_on:
       db: { condition: service_healthy }
@@ -39,6 +40,7 @@ services:
       - ./backend/migrations:/srv/migrations:ro
       - ./backend/app:/srv/app:ro
       - ./backend/.dev-auth/public:/srv/dev-auth:ro
+      - video-data:/srv/videos
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -63,3 +65,4 @@ services:
 
 volumes:
   db-data:
+  video-data:
