@@ -29,4 +29,23 @@
 
 The interface is in English (**confirmed**). It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
 
-**Implemented in v0.1:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
+**Implemented:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
+
+**Implemented, camera practice:**
+
+```mermaid
+stateDiagram-v2
+  [*] --> Setup
+  Setup --> Ready: camera allowed
+  Setup --> Setup: camera blocked, missing or busy (explained)
+  Ready --> Countdown
+  Countdown --> Ready: cancel
+  Countdown --> Recording: after 5 seconds
+  Recording --> Review: stop, 60-second limit or camera unplugged
+  Recording --> Ready: discard
+  Review --> Countdown: record again
+  Ready --> Finished
+  Review --> Finished
+```
+
+The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.

@@ -22,6 +22,7 @@ Read before changing behaviour: `docs/PROJECT_SPECIFICATION.md` (what to build) 
 - Backend: Python 3.12, uv, strict mypy, Ruff, synchronous SQLAlchemy. Raise `ApiError` for expected failures.
 - Front end: strict TypeScript. API types are generated; never edit `src/types/api.ts`.
 - Private data: take the user from `CurrentUser` and put the owner in the query. Someone else's resource is a 404. Add new endpoints with IDs to `tests/integration/test_ownership.py`.
+- Camera: release the stream, recorder, timers and object URLs on every way out of the page. Never send video to the server without the dancer's choice.
 - Schema change: new Alembic migration, with a working downgrade.
 - API change: run `make contract`. Design change: edit the numbered file, run `make docs`.
 

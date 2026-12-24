@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { App } from "./App";
+import { HomePage } from "./HomePage";
 
 const healthy: Record<string, unknown> = {
   "/readyz": { status: "ok" },
@@ -21,7 +21,7 @@ const respondHealthy = (path: string) => Promise.resolve(Response.json(healthy[p
 
 test("shows modes and techniques, and labels what is not built", async () => {
   vi.stubGlobal("fetch", vi.fn(respondHealthy));
-  render(<App />);
+  render(<HomePage />);
   expect(screen.getByRole("status")).toHaveTextContent("Connecting");
   expect(await screen.findByText("Plié")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Technique Lab" }).closest("li")).toHaveTextContent(
@@ -41,7 +41,7 @@ test("explains an outage and recovers on retry", async () => {
     Promise.resolve(Response.json(outage, { status: 503 })),
   );
   vi.stubGlobal("fetch", fetchMock);
-  render(<App />);
+  render(<HomePage />);
   expect(await screen.findByRole("alert")).toHaveTextContent("The database is unavailable.");
   expect(screen.getByRole("alert")).toHaveTextContent("trace-1234");
 
@@ -60,6 +60,6 @@ test.each([
   ],
 ])("handles a %s", async (_name, respond, message) => {
   vi.stubGlobal("fetch", vi.fn(respond));
-  render(<App />);
+  render(<HomePage />);
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
 });

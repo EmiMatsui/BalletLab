@@ -20,12 +20,12 @@ function isErrorResponse(body: unknown): body is Schemas["ErrorResponse"] {
   return typeof body === "object" && body !== null && "error" in body && "request_id" in body;
 }
 
-async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { signal });
+    response = await fetch(path, options);
   } catch (cause) {
-    if (signal?.aborted) throw cause;
+    if (options.signal?.aborted) throw cause;
     throw new ApiError("NETWORK_ERROR", "Could not reach the server.", true);
   }
   // A proxy in front of the API can answer with something other than JSON.
@@ -38,8 +38,43 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   throw new ApiError("BAD_RESPONSE", "The server gave an unexpected response.", true);
 }
 
+const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
+
 export const getReadiness = (signal?: AbortSignal) => get<Schemas["Health"]>("/readyz", signal);
 export const getCapabilities = (signal?: AbortSignal) =>
   get<Capabilities>("/api/v1/capabilities", signal);
 export const getTechniques = (signal?: AbortSignal) =>
   get<Schemas["TechniqueList"]>("/api/v1/techniques", signal);
+
+export type PracticeSession = Schemas["SessionOut"];
+export type Attempt = Schemas["AttemptOut"];
+
+/** Calls made on behalf of a signed-in user. */
+export function createUserApi(token: string) {
+  const send = <T>(method: string, path: string, body?: unknown, keepalive = false) =>
+    request<T>(`/api/v1${path}`, {
+      method,
+      keepalive,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  return {
+    getMe: () => send<Schemas["UserOut"]>("GET", "/users/me"),
+    createSession: (body: Schemas["SessionCreate"]) =>
+      send<PracticeSession>("POST", "/sessions", body),
+    completeSession: (id: string) =>
+      send<PracticeSession>("PATCH", `/sessions/${id}`, { status: "completed" }),
+    startAttempt: (sessionId: string) =>
+      send<Attempt>("POST", `/sessions/${sessionId}/attempts`, { input_source: "camera" }),
+    completeAttempt: (id: string) =>
+      send<Attempt>("PATCH", `/attempts/${id}`, { status: "completed" }),
+    /** keepalive lets the request finish even while the page is closing. */
+    discardAttempt: (id: string) =>
+      send<Attempt>("PATCH", `/attempts/${id}`, { status: "discarded" }, true),
+  };
+}
+
+export type UserApi = ReturnType<typeof createUserApi>;

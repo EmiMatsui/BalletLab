@@ -21,7 +21,7 @@ frontend-check:
 	cd frontend && npm run lint && npm test && npm run build
 
 e2e: ## Needs `make up` first
-	cd frontend && npm run e2e
+	@cd backend && E2E_TOKEN=$$(uv run python scripts/dev_token.py e2e) && export E2E_TOKEN && cd ../frontend && npm run e2e
 
 contract: ## Regenerate the OpenAPI file and the TypeScript types from the API code
 	cd backend && uv run python -m app.export_openapi > ../shared/contracts/openapi.json

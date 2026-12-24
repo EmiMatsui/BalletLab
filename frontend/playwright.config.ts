@@ -7,6 +7,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173",
     channel: process.env.PW_CHANNEL,
+    // A generated test picture instead of a real camera. Permission still applies.
+    launchOptions: { args: ["--use-fake-device-for-media-stream"] },
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },

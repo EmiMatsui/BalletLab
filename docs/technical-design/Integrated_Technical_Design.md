@@ -18,7 +18,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts is **implemented**; its screens, camera input and upload are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts and the camera practice screen are **implemented**. Real sign-in, settings screens and video upload are not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
 
 There are no **measured** performance results yet.
 
@@ -70,7 +70,26 @@ There are no **measured** performance results yet.
 
 The interface is in English (**confirmed**). It works at 375 px wide and with a keyboard. Spoken content also appears as text. Colour is never the only signal. Unavailable features say so.
 
-**Implemented in v0.1:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
+**Implemented:** a home page showing the four modes with their real availability, the technique catalog, and an error state with retry.
+
+**Implemented, camera practice:**
+
+```mermaid
+stateDiagram-v2
+  [*] --> Setup
+  Setup --> Ready: camera allowed
+  Setup --> Setup: camera blocked, missing or busy (explained)
+  Ready --> Countdown
+  Countdown --> Ready: cancel
+  Countdown --> Recording: after 5 seconds
+  Recording --> Review: stop, 60-second limit or camera unplugged
+  Recording --> Ready: discard
+  Review --> Countdown: record again
+  Ready --> Finished
+  Review --> Finished
+```
+
+The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.
 
 # 2. System architecture
 
@@ -455,9 +474,16 @@ For local work, `make dev-token DEV_USER=alice` prints a one-hour token. Its pri
 
 The owner comes from the token and is part of each database query, not a check afterwards. One test reads the API contract and fails if an endpoint is neither public by design nor protected. Another fails if an endpoint with an ID is not covered by the two-user test.
 
+### Camera
+
+- The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
+- The video stays in the browser tab's memory. The server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
+
 ### Known gaps
 
-- No provider is connected, and the web page has no sign-in.
+- No provider is connected, so the web page accepts only local test tokens.
+- If the browser crashes while recording, the attempt stays "in progress" on the server.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 
@@ -507,8 +533,8 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
 | Integration | Pytest with PostgreSQL | Ownership between two users, session and attempt rules, simultaneous requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL, at desktop and phone width |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -558,7 +584,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Milestone | Outcome | Status |
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
-| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API done, screens and media not started |
+| v0.2 | Sign in, record or upload an attempt, choose retention | In progress: API and camera practice done; real sign-in, settings and upload remain |
 | v0.3 | Plié phases and measurements | Proposed |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
@@ -588,9 +614,9 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Users and token checking, with locally signed keys | Yes |
 | Profile, including retention choices that default to off | Yes, API only. Nothing is stored yet for them to control |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
-| Sign-in in the web page | No |
-| Practice screens for sessions, attempts and settings | No |
-| Camera preview and recording, including denied permission | No |
+| Sign-in in the web page | Local test tokens only |
+| Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
+| Screens for past sessions and settings | No |
 | Upload with limits, through a local storage adapter | No |
 | Idempotency keys for creating sessions | No |
 
@@ -625,6 +651,10 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-11: Cursor paging by creation time and ID.** Page numbers would repeat or skip items when a session is added. Cost: no jumping to page 7.
 
 **ADR-12: English interface, no Render, no v1 videos.** Decided by the project owner on 2026-12-23. v1 was Japanese, deployed with Render, and included videos that the project may not publish.
+
+**ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
+
+**ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
 
 ## Open questions
 

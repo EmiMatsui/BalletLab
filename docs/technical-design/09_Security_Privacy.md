@@ -23,9 +23,16 @@ For local work, `make dev-token DEV_USER=alice` prints a one-hour token. Its pri
 
 The owner comes from the token and is part of each database query, not a check afterwards. One test reads the API contract and fails if an endpoint is neither public by design nor protected. Another fails if an endpoint with an ID is not covered by the two-user test.
 
+### Camera
+
+- The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
+- The video stays in the browser tab's memory. The server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
+
 ### Known gaps
 
-- No provider is connected, and the web page has no sign-in.
+- No provider is connected, so the web page accepts only local test tokens.
+- If the browser crashes while recording, the attempt stays "in progress" on the server.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 

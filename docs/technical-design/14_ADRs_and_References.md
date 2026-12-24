@@ -26,6 +26,10 @@
 
 **ADR-12: English interface, no Render, no v1 videos.** Decided by the project owner on 2026-12-23. v1 was Japanese, deployed with Render, and included videos that the project may not publish.
 
+**ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
+
+**ADR-14: Hash links instead of a routing library.** The app has two pages. A router will be worth adding when pages need parameters or nesting.
+
 ## Open questions
 
 | # | Question | Needed by |

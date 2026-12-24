@@ -1,106 +1,16 @@
-import { useEffect, useState } from "react";
-import {
-  ApiError,
-  getCapabilities,
-  getReadiness,
-  getTechniques,
-  type PracticeMode,
-  type Technique,
-} from "./services/api";
+import { useSyncExternalStore } from "react";
+import { SignIn } from "./features/auth/SignIn";
+import { HomePage } from "./features/HomePage";
+import { PracticePage } from "./features/practice/PracticePage";
 
-const MODE_DESCRIPTIONS: Record<PracticeMode["id"], string> = {
-  technique_lab: "Practice one movement at a time, starting with plié.",
-  performance_review: "Look back over a sequence, moment by moment.",
-  reference_comparison: "See how your movement differs from a reference.",
-  progress_review: "Follow your own practice over time.",
-};
-
-type State =
-  | { phase: "loading" }
-  | { phase: "failed"; error: ApiError }
-  | { phase: "ready"; modes: PracticeMode[]; techniques: Technique[] };
-
-async function load(signal: AbortSignal): Promise<State> {
-  try {
-    const [, capabilities, techniques] = await Promise.all([
-      getReadiness(signal),
-      getCapabilities(signal),
-      getTechniques(signal),
-    ]);
-    return { phase: "ready", modes: capabilities.practice_modes, techniques: techniques.items };
-  } catch (error) {
-    if (error instanceof ApiError) return { phase: "failed", error };
-    throw error;
-  }
+function subscribe(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
 }
 
+/** Two pages do not need a routing library. The hash keeps Back and links working. */
 export function App() {
-  const [state, setState] = useState<State>({ phase: "loading" });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal).then(
-      (next) => {
-        if (!controller.signal.aborted) setState(next);
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) console.error(error);
-      },
-    );
-    return () => controller.abort();
-  }, [attempt]);
-
-  const retry = () => {
-    setState({ phase: "loading" });
-    setAttempt((n) => n + 1);
-  };
-
-  return (
-    <main>
-      <header>
-        <h1>Ballet Lab</h1>
-        <p>Practice, see what happened, and choose what to work on next.</p>
-      </header>
-
-      {state.phase === "loading" && <p role="status">Connecting…</p>}
-
-      {state.phase === "failed" && (
-        <section role="alert" className="notice">
-          <h2>Ballet Lab is not ready</h2>
-          <p>{state.error.message}</p>
-          {state.error.requestId && <p className="detail">Request ID: {state.error.requestId}</p>}
-          {state.error.retryable && <button onClick={retry}>Try again</button>}
-        </section>
-      )}
-
-      {state.phase === "ready" && (
-        <>
-          <section aria-labelledby="modes">
-            <h2 id="modes">Practice modes</h2>
-            <ul className="modes">
-              {state.modes.map((mode) => (
-                <li key={mode.id}>
-                  <h3>{mode.name}</h3>
-                  <p>{MODE_DESCRIPTIONS[mode.id]}</p>
-                  <p className="detail">{mode.available ? "Available" : "Not built yet"}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section aria-labelledby="techniques">
-            <h2 id="techniques">Techniques</h2>
-            <ul className="techniques">
-              {state.techniques.map((technique) => (
-                <li key={technique.id}>
-                  <span>{technique.name}</span>
-                  <span className="detail">{technique.status}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      )}
-    </main>
-  );
+  const route = useSyncExternalStore(subscribe, () => window.location.hash);
+  if (route !== "#/practice") return <HomePage />;
+  return <SignIn>{(api, signOut) => <PracticePage api={api} onSignedOut={signOut} />}</SignIn>;
 }

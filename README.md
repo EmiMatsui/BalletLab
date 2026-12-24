@@ -2,7 +2,7 @@
 
 A web app that helps dancers practise, see what happened in their movement, and choose what to work on next.
 
-**Status: v0.2 in progress.** The API supports accounts, profiles, practice sessions and attempts. The web page does not use them yet. Camera input, movement analysis and feedback are not built yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
+**Status: v0.2 in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié with your camera and watch it back; the video never leaves your browser. Movement analysis and feedback are not built yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
 
 ## Run it
 
@@ -16,9 +16,9 @@ Open <http://127.0.0.1:5173>. API documentation is at <http://127.0.0.1:8000/doc
 
 Edits to `backend/app` and `frontend/src` reload automatically. Stop with `docker compose down`; the database is kept.
 
-## Try the signed-in API
+## Sign in locally
 
-This needs uv. Print a token for a made-up user, then paste it into **Authorize** at <http://127.0.0.1:8000/docs>:
+Real sign-in is not connected yet. Print a one-hour token for a made-up user (this needs uv), then paste it into the camera screen, or into **Authorize** at <http://127.0.0.1:8000/docs>:
 
 ```sh
 make dev-token DEV_USER=alice
