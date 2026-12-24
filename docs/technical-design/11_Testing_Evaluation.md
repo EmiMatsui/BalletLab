@@ -2,7 +2,7 @@
 
 | Layer | Tool | What it proves today |
 |---|---|---|
-| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
+| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
 | End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. At desktop and phone width, in Chrome only |
@@ -21,7 +21,7 @@
 
 ## Deliberate breaks
 
-On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail.
+On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail. For the plié calculations, 13 parts were changed or removed one at a time. Three were missed at first, so tests were added until each one was caught.
 
 ## Evaluating movement analysis (proposed)
 

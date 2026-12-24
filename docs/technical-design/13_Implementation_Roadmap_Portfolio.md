@@ -4,7 +4,7 @@
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
-| v0.3 | Plié phases and measurements | Proposed |
+| v0.3 | Plié phases and measurements | In progress: calculations only, not connected to the app |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
 | v0.6 | References, DTW, performance review | Proposed |
@@ -38,6 +38,17 @@
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | Yes |
+
+## v0.3 tasks
+
+| Task | Done |
+|---|---|
+| Knee angle, plié phases and repetition count, on synthetic movement | Yes |
+| Find body positions in a recording | No |
+| Technique registry file | No |
+| Store and show results | No |
+| Fixtures shared by Python and the browser | No |
+| Check on real recordings made with permission | No |
 
 ## Portfolio evidence
 

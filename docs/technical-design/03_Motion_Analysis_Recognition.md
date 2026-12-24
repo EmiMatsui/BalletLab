@@ -1,6 +1,15 @@
 # 3. Motion analysis and recognition
 
-**Status: proposed for v0.3 (Plié) and v0.6 (alignment).** Nothing here is implemented.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. Nothing calls them yet: finding a dancer in a video, storing results and showing them come next. Everything else here is proposed.
+
+| Part | Status |
+|---|---|
+| Knee angle, landmark validity | Implemented |
+| Plié phases and repetitions, from a finished recording | Implemented |
+| Pose estimation, body-relative and camera-relative views, other features | Proposed for v0.3 |
+| Technique registry file | Proposed for v0.3, when a second part needs the settings |
+| Live phases | Proposed for v0.4 |
+| Alignment and recognition | Proposed for v0.6 |
 
 ```mermaid
 flowchart LR
@@ -10,7 +19,7 @@ flowchart LR
 
 ## Pose data
 
-A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**.
+A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**. The code has only the parts used so far: time, image size, x, y and visibility. A landmark that was not found is absent.
 
 Validity is explicit because of the worst v1 defect: missing landmarks stored as zeros became 90° angles and a score of 100. A calculation with an invalid input returns *no measurement*, never a number.
 
@@ -29,7 +38,7 @@ Short gaps may be interpolated and are marked as such. Long gaps stay missing.
 
 `theta = arccos(clip(dot(A-B, C-B) / (|A-B| |C-B|), -1, 1))`
 
-The clip matters because rounding can produce 1.0000001, for which arccos is undefined. If either length is close to zero, the angle is invalid. Each result carries unit, timestamp, confidence and coordinate space.
+The clip matters because rounding can produce 1.0000001, for which arccos is undefined. If either length is close to zero, the angle is invalid. MediaPipe gives x as a share of the width and y as a share of the height, so both are first turned into pixels. Otherwise the angle would depend on the shape of the picture. Each result carries unit, timestamp, confidence and coordinate space.
 
 ## Plié phases: a finite state machine
 
@@ -47,11 +56,28 @@ stateDiagram-v2
   ASCENDING --> UNKNOWN: tracking lost
 ```
 
+The code works on a finished recording, so it can wait until a movement ends before dividing it:
+
+1. Use both legs if they are visible in enough frames, otherwise the clearer one, for the whole recording.
+2. Smooth with a median over 100 ms on either side. Break the recording where tracking is lost for more than 250 ms.
+3. Take the dancer's own standing position as the starting level. If they never stand, measure nothing.
+4. Follow each movement from standing back to standing. The bottom is everything within 5 degrees of the lowest point.
+5. Leave as *unknown* any movement that is cut off, too small, too short, rises and sinks again, or bends mostly one leg.
+
 - **Hysteresis**: different thresholds to enter and leave a state, so noise near one threshold does not cause flicker.
 - **Dwell time**: a change must last a minimum time in milliseconds, not frames.
-- Thresholds are movement-detection settings relative to the dancer's own range. They are not ideals of technique.
+- Thresholds are movement-detection settings relative to the dancer's own standing position. They are not ideals of technique.
 
 A state machine was chosen over a learned model because it needs no labelled data and every decision can be explained. It handles only movements someone has described.
+
+### Limits
+
+- Angles are as seen in the flat picture. A knee that bends towards the camera looks straighter than it is, so the camera view matters.
+- It finds knee bends, so it cannot tell a plié from a squat. The dancer names the technique.
+- Quick pliés measure 1 to 3 degrees too shallow because of the smoothing. Those that last less than half a second are not counted.
+- The settings come from synthetic movement. They have not been checked on real dancers.
+
+On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in each of these cases: 5 to 30 frames per second, noise up to 12 pixels on a 158-pixel thigh, and depths from 30 to 130 degrees. This shows that the calculation works. It says nothing about accuracy on real people.
 
 ## Technique registry
 

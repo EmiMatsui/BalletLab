@@ -29,7 +29,7 @@ One deployable backend keeps transactions simple, costs one server, and suits on
 
 | Module | May depend on | Must not depend on |
 |---|---|---|
-| `motion_engine` (v0.3) | NumPy, SciPy | FastAPI, the database, the front end |
+| `motion_engine` (started in v0.3) | Standard library; NumPy if v0.6 needs it | FastAPI, the database, the front end |
 | `feedback_engine` (v0.4) | Motion results | FastAPI, the database |
 | `personalization_engine` (v0.8) | Plain history records | FastAPI, the database |
 | `app` | All of the above | |

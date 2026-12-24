@@ -126,7 +126,7 @@ One deployable backend keeps transactions simple, costs one server, and suits on
 
 | Module | May depend on | Must not depend on |
 |---|---|---|
-| `motion_engine` (v0.3) | NumPy, SciPy | FastAPI, the database, the front end |
+| `motion_engine` (started in v0.3) | Standard library; NumPy if v0.6 needs it | FastAPI, the database, the front end |
 | `feedback_engine` (v0.4) | Motion results | FastAPI, the database |
 | `personalization_engine` (v0.8) | Plain history records | FastAPI, the database |
 | `app` | All of the above | |
@@ -143,7 +143,16 @@ Request → request ID and logging middleware → route → database session →
 
 # 3. Motion analysis and recognition
 
-**Status: proposed for v0.3 (Plié) and v0.6 (alignment).** Nothing here is implemented.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. Nothing calls them yet: finding a dancer in a video, storing results and showing them come next. Everything else here is proposed.
+
+| Part | Status |
+|---|---|
+| Knee angle, landmark validity | Implemented |
+| Plié phases and repetitions, from a finished recording | Implemented |
+| Pose estimation, body-relative and camera-relative views, other features | Proposed for v0.3 |
+| Technique registry file | Proposed for v0.3, when a second part needs the settings |
+| Live phases | Proposed for v0.4 |
+| Alignment and recognition | Proposed for v0.6 |
 
 ```mermaid
 flowchart LR
@@ -153,7 +162,7 @@ flowchart LR
 
 ## Pose data
 
-A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**.
+A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**. The code has only the parts used so far: time, image size, x, y and visibility. A landmark that was not found is absent.
 
 Validity is explicit because of the worst v1 defect: missing landmarks stored as zeros became 90° angles and a score of 100. A calculation with an invalid input returns *no measurement*, never a number.
 
@@ -172,7 +181,7 @@ Short gaps may be interpolated and are marked as such. Long gaps stay missing.
 
 `theta = arccos(clip(dot(A-B, C-B) / (|A-B| |C-B|), -1, 1))`
 
-The clip matters because rounding can produce 1.0000001, for which arccos is undefined. If either length is close to zero, the angle is invalid. Each result carries unit, timestamp, confidence and coordinate space.
+The clip matters because rounding can produce 1.0000001, for which arccos is undefined. If either length is close to zero, the angle is invalid. MediaPipe gives x as a share of the width and y as a share of the height, so both are first turned into pixels. Otherwise the angle would depend on the shape of the picture. Each result carries unit, timestamp, confidence and coordinate space.
 
 ## Plié phases: a finite state machine
 
@@ -190,11 +199,28 @@ stateDiagram-v2
   ASCENDING --> UNKNOWN: tracking lost
 ```
 
+The code works on a finished recording, so it can wait until a movement ends before dividing it:
+
+1. Use both legs if they are visible in enough frames, otherwise the clearer one, for the whole recording.
+2. Smooth with a median over 100 ms on either side. Break the recording where tracking is lost for more than 250 ms.
+3. Take the dancer's own standing position as the starting level. If they never stand, measure nothing.
+4. Follow each movement from standing back to standing. The bottom is everything within 5 degrees of the lowest point.
+5. Leave as *unknown* any movement that is cut off, too small, too short, rises and sinks again, or bends mostly one leg.
+
 - **Hysteresis**: different thresholds to enter and leave a state, so noise near one threshold does not cause flicker.
 - **Dwell time**: a change must last a minimum time in milliseconds, not frames.
-- Thresholds are movement-detection settings relative to the dancer's own range. They are not ideals of technique.
+- Thresholds are movement-detection settings relative to the dancer's own standing position. They are not ideals of technique.
 
 A state machine was chosen over a learned model because it needs no labelled data and every decision can be explained. It handles only movements someone has described.
+
+### Limits
+
+- Angles are as seen in the flat picture. A knee that bends towards the camera looks straighter than it is, so the camera view matters.
+- It finds knee bends, so it cannot tell a plié from a squat. The dancer names the technique.
+- Quick pliés measure 1 to 3 degrees too shallow because of the smoothing. Those that last less than half a second are not counted.
+- The settings come from synthetic movement. They have not been checked on real dancers.
+
+On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in each of these cases: 5 to 30 frames per second, noise up to 12 pixels on a 158-pixel thigh, and depths from 30 to 130 degrees. This shows that the calculation works. It says nothing about accuracy on real people.
 
 ## Technique registry
 
@@ -571,7 +597,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 
 | Layer | Tool | What it proves today |
 |---|---|---|
-| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
+| Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
 | End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. At desktop and phone width, in Chrome only |
@@ -590,7 +616,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 
 ## Deliberate breaks
 
-On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail.
+On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail. For the plié calculations, 13 parts were changed or removed one at a time. Three were missed at first, so tests were added until each one was caught.
 
 ## Evaluating movement analysis (proposed)
 
@@ -631,7 +657,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
-| v0.3 | Plié phases and measurements | Proposed |
+| v0.3 | Plié phases and measurements | In progress: calculations only, not connected to the app |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
 | v0.6 | References, DTW, performance review | Proposed |
@@ -665,6 +691,17 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | Yes |
+
+## v0.3 tasks
+
+| Task | Done |
+|---|---|
+| Knee angle, plié phases and repetition count, on synthetic movement | Yes |
+| Find body positions in a recording | No |
+| Technique registry file | No |
+| Store and show results | No |
+| Fixtures shared by Python and the browser | No |
+| Check on real recordings made with permission | No |
 
 ## Portfolio evidence
 
@@ -711,6 +748,8 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-18: The idempotency key is a column on the session.** The specification lists an `idempotency_keys` table. That suits stored responses shared by many endpoints, but it needs expiry and cleanup. With one endpoint, a unique column does the job: the key and the session are saved together or not at all. Cost: each further endpoint needs its own column, and if the dancer changes the goal after a lost answer, the first, empty session remains.
 
 **ADR-19: The practice page clears a left-over attempt instead of sending a key.** A key helps only when the same request is repeated. Reacting to `ATTEMPT_IN_PROGRESS` also covers a lost discard, a switch from camera to file, and finishing without another try. It needs no database change. It is safe because each practice page has its own session, and an attempt whose start was never confirmed has no recording. Cost: up to three more requests after a failure, and a discarded attempt in the history.
+
+**ADR-20: The plié calculations use plain Python, not NumPy.** They work on six points per frame, so there is nothing for NumPy to speed up. Plain arithmetic is also easy to repeat in TypeScript if the browser needs it. Cost: DTW in v0.6 may still need NumPy.
 
 ## Open questions
 

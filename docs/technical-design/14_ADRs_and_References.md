@@ -40,6 +40,8 @@
 
 **ADR-19: The practice page clears a left-over attempt instead of sending a key.** A key helps only when the same request is repeated. Reacting to `ATTEMPT_IN_PROGRESS` also covers a lost discard, a switch from camera to file, and finishing without another try. It needs no database change. It is safe because each practice page has its own session, and an attempt whose start was never confirmed has no recording. Cost: up to three more requests after a failure, and a discarded attempt in the history.
 
+**ADR-20: The plié calculations use plain Python, not NumPy.** They work on six points per frame, so there is nothing for NumPy to speed up. Plain arithmetic is also easy to repeat in TypeScript if the browser needs it. Cost: DTW in v0.6 may still need NumPy.
+
 ## Open questions
 
 | # | Question | Needed by |
