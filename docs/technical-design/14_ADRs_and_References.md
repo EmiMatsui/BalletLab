@@ -38,6 +38,8 @@
 
 **ADR-18: The idempotency key is a column on the session.** The specification lists an `idempotency_keys` table. That suits stored responses shared by many endpoints, but it needs expiry and cleanup. With one endpoint, a unique column does the job: the key and the session are saved together or not at all. Cost: each further endpoint needs its own column, and if the dancer changes the goal after a lost answer, the first, empty session remains.
 
+**ADR-19: The practice page clears a left-over attempt instead of sending a key.** A key helps only when the same request is repeated. Reacting to `ATTEMPT_IN_PROGRESS` also covers a lost discard, a switch from camera to file, and finishing without another try. It needs no database change. It is safe because each practice page has its own session, and an attempt whose start was never confirmed has no recording. Cost: up to three more requests after a failure, and a discarded attempt in the history.
+
 ## Open questions
 
 | # | Question | Needed by |

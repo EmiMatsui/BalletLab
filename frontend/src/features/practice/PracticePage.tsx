@@ -41,6 +41,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
   const [problem, setProblem] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [goal, setGoal] = useState("");
+  const [started, setStarted] = useState(false);
   const [attempts, setAttempts] = useState(0);
   // Unknown until loaded. Unknown means nothing is sent.
   const [limits, setLimits] = useState<Capabilities["video"] | null>(null);
@@ -169,6 +170,22 @@ export function PracticePage({ api, onSignedOut }: Props) {
     }
   };
 
+  /**
+   * If the answer to a start or a discard was lost, the server still has an attempt
+   * in progress that this page is not using. Discard it, then try once more.
+   */
+  const withoutLeftOver = async <T,>(sessionId: string, action: () => Promise<T>) => {
+    try {
+      return await action();
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "ATTEMPT_IN_PROGRESS") throw error;
+      for (const attempt of (await api.listAttempts(sessionId)).items) {
+        if (attempt.status === "in_progress") await api.discardAttempt(attempt.id);
+      }
+      return action();
+    }
+  };
+
   const startAttempt = async (source: Source) => {
     if (!held.current.sessionId) {
       const plie = (await getTechniques()).items.find((t) => t.slug === "plie");
@@ -183,8 +200,10 @@ export function PracticePage({ api, onSignedOut }: Props) {
       );
       held.current.sessionId = session.id;
       held.current.creating = null;
+      setStarted(true);
     }
-    const attempt = await api.startAttempt(held.current.sessionId, source);
+    const { sessionId } = held.current;
+    const attempt = await withoutLeftOver(sessionId, () => api.startAttempt(sessionId, source));
     held.current.attemptId = attempt.id;
     return attempt;
   };
@@ -312,7 +331,8 @@ export function PracticePage({ api, onSignedOut }: Props) {
     setBusy(true);
     setFinishing(true);
     try {
-      if (held.current.sessionId) await api.completeSession(held.current.sessionId);
+      const { sessionId } = held.current;
+      if (sessionId) await withoutLeftOver(sessionId, () => api.completeSession(sessionId));
       if (!held.current.open) return;
       held.current.sessionId = null;
       forgetVideo();
@@ -349,7 +369,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
             list="goals"
             maxLength={200}
             value={goal}
-            disabled={attempts > 0}
+            disabled={started}
             onChange={(event) => setGoal(event.target.value)}
           />
           <datalist id="goals">
@@ -398,7 +418,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
             </p>
           )}
           <div className="actions">
-            {attempts > 0 && (
+            {started && (
               <button className="secondary" disabled={busy} onClick={() => void finish()}>
                 Finish practice
               </button>

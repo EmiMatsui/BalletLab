@@ -407,6 +407,8 @@ If the connection drops, the client cannot tell whether the session was created.
 
 Keys belong to one user. Deleting a session also forgets its key.
 
+Starting an attempt needs no key, because a session allows only one attempt at a time. A repeat returns 409 `ATTEMPT_IN_PROGRESS`. The practice page then discards the attempt it never heard about and tries once more. It does the same when finishing.
+
 ## Errors
 
 ```json
@@ -572,7 +574,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session. At desktop and phone width, in Chrome only |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -707,6 +709,8 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-17: Kept videos are fetched, then played.** A video element cannot send the sign-in token, and a token in the address would end up in logs and history. Cost: the whole video loads before it plays, up to 200 MB. Short-lived signed links would solve this if storage moves to a cloud service.
 
 **ADR-18: The idempotency key is a column on the session.** The specification lists an `idempotency_keys` table. That suits stored responses shared by many endpoints, but it needs expiry and cleanup. With one endpoint, a unique column does the job: the key and the session are saved together or not at all. Cost: each further endpoint needs its own column, and if the dancer changes the goal after a lost answer, the first, empty session remains.
+
+**ADR-19: The practice page clears a left-over attempt instead of sending a key.** A key helps only when the same request is repeated. Reacting to `ATTEMPT_IN_PROGRESS` also covers a lost discard, a switch from camera to file, and finishing without another try. It needs no database change. It is safe because each practice page has its own session, and an attempt whose start was never confirmed has no recording. Cost: up to three more requests after a failure, and a discarded attempt in the history.
 
 ## Open questions
 

@@ -335,6 +335,65 @@ test("trying again repeats the key, and a changed goal gets a new one", async ()
   expect(screen.getByRole("status")).toHaveTextContent("Attempt 1 noted");
 });
 
+const stillRunning = new ApiError("ATTEMPT_IN_PROGRESS", "Finish the attempt first.", false);
+const leftOver = {
+  items: [
+    { id: "done", status: "completed" },
+    { id: "left-over", status: "in_progress" },
+  ],
+};
+
+test("trying again clears an attempt whose start was never confirmed", async () => {
+  api.startAttempt
+    .mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "No connection.", true))
+    .mockRejectedValueOnce(stillRunning);
+  api.listAttempts.mockResolvedValue(leftOver);
+  open();
+  await advance(0);
+  await choose();
+  expect(screen.getByRole("alert")).toHaveTextContent("No connection.");
+  expect(screen.getByLabelText(/work on/)).toBeDisabled(); // the session already has its goal
+  await choose();
+  expect(api.discardAttempt.mock.calls).toEqual([["left-over"]]);
+  expect(api.createSession).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status")).toHaveTextContent("Attempt 1 noted");
+});
+
+test("practice can be finished after an unconfirmed start", async () => {
+  api.startAttempt.mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "No connection.", true));
+  api.completeSession.mockRejectedValueOnce(stillRunning);
+  api.listAttempts.mockResolvedValue(leftOver);
+  open();
+  await advance(0);
+  await choose();
+  await click("Finish practice");
+  expect(api.discardAttempt.mock.calls).toEqual([["left-over"]]);
+  expect(screen.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+});
+
+test("practice can be finished after a discard that never arrived", async () => {
+  api.discardAttempt.mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "No connection.", true));
+  api.completeSession.mockRejectedValueOnce(stillRunning);
+  api.listAttempts.mockResolvedValue({ items: [{ id: "attempt-1", status: "in_progress" }] });
+  open();
+  await click("Turn on camera");
+  await record();
+  await click("Discard");
+  await click("Finish practice");
+  expect(api.discardAttempt.mock.calls).toEqual([["attempt-1"], ["attempt-1"]]);
+  expect(screen.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+});
+
+test("clearing an attempt is tried once, then the problem is shown", async () => {
+  api.startAttempt.mockRejectedValue(stillRunning);
+  api.listAttempts.mockResolvedValue(leftOver);
+  open();
+  await advance(0);
+  await choose();
+  expect(api.startAttempt).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toHaveTextContent("Finish the attempt first.");
+});
+
 test("with keeping turned on, a video is sent and can be deleted", async () => {
   open();
   await advance(0);

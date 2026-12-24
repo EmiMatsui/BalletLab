@@ -50,6 +50,8 @@ If the connection drops, the client cannot tell whether the session was created.
 
 Keys belong to one user. Deleting a session also forgets its key.
 
+Starting an attempt needs no key, because a session allows only one attempt at a time. A repeat returns 409 `ATTEMPT_IN_PROGRESS`. The practice page then discards the attempt it never heard about and tries once more. It does the same when finishing.
+
 ## Errors
 
 ```json

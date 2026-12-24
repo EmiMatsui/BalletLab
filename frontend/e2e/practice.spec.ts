@@ -201,6 +201,42 @@ test("a lost answer does not create a second session", async ({ page }) => {
   expect(items.filter((s) => s.goal === goal).map((s) => s.status)).toEqual(["completed"]);
 });
 
+for (const next of ["try again", "finish"]) {
+  test(`a lost answer to starting an attempt does not block practice: ${next}`, async ({ page }) => {
+    await setKeepVideos(page, false);
+    let lost = false;
+    await page.route("**/api/v1/sessions/*/attempts", async (route) => {
+      if (lost || route.request().method() !== "POST") return route.continue();
+      lost = true;
+      // The server starts the attempt, but the browser never hears about it.
+      expect((await route.fetch()).status()).toBe(201);
+      return route.abort("connectionreset");
+    });
+    await signIn(page);
+    const goal = `Lost attempt ${Date.now()}`;
+    await page.getByLabel(/work on/).fill(goal);
+    const file = page.getByLabel("Choose a video from this device");
+    await expect(file).toBeEnabled();
+    const clip = await makeClip(page, 1);
+    await file.setInputFiles(clip);
+    await expect(page.getByRole("alert")).toContainText("Could not reach the server.");
+    if (next === "try again") {
+      await file.setInputFiles(clip);
+      await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Finish practice" }).click();
+    await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+
+    const list = await page.request.get("/api/v1/sessions", { headers: headersFor() });
+    const { items } = (await list.json()) as {
+      items: { goal: string | null; status: string; attempt_count: number }[];
+    };
+    expect(
+      items.filter((s) => s.goal === goal).map((s) => [s.status, s.attempt_count]),
+    ).toEqual([["completed", next === "try again" ? 1 : 0]]);
+  });
+}
+
 test("settings are kept and goals are suggested in practice", async ({ page }) => {
   await page.request.patch("/api/v1/users/me/profile", {
     headers: headersFor(),
