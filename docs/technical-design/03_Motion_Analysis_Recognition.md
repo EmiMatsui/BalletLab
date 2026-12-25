@@ -1,6 +1,6 @@
 # 3. Motion analysis and recognition
 
-**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video and draws them. The two are not connected in the app yet: measuring, storing and showing pliés come next. Everything else here is proposed.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video, draws them, and counts and measures pliés with its own copy of the calculations. Results are shown and not saved. Everything else here is proposed.
 
 | Part | Status |
 |---|---|
@@ -8,7 +8,9 @@
 | Plié phases and repetitions, from a finished recording | Implemented |
 | Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
 | Body-relative and camera-relative views, other features | Proposed for v0.3 |
-| Technique registry file | Proposed for v0.3, when a second part needs the settings |
+| The same calculations in the browser (`frontend/src/features/pose/plie.ts`) | Implemented |
+| Storing results | Proposed for v0.3 |
+| Technique registry file | Proposed for the second technique |
 | Live phases | Proposed for v0.4 |
 | Alignment and recognition | Proposed for v0.6 |
 
@@ -26,7 +28,7 @@ Validity is explicit because of the worst v1 defect: missing landmarks stored as
 
 ### Finding positions in the browser
 
-1. The dancer presses **Find body positions**. Nothing runs before that.
+1. The dancer presses **Find my pliés**. Nothing runs before that.
 2. MediaPipe Pose Landmarker (full model, version 0.10.35) loads from our own server, about 20 MB. It uses the graphics chip, or the processor if that chip cannot run the model. Both need WebGL; without it, the page says so.
 3. The video plays out of sight, and about 15 frames a second are checked, each with its real time in the video. On a slow device it plays slower, so frames are not missed. It pauses while the tab is hidden.
 4. A frame without a person is stored as empty. Points that are hidden or outside the picture are not drawn or counted.
@@ -80,11 +82,18 @@ The code works on a finished recording, so it can wait until a movement ends bef
 
 A state machine was chosen over a learned model because it needs no labelled data and every decision can be explained. It handles only movements someone has described.
 
+### Two copies that must agree
+
+The browser has a TypeScript copy, so the body positions never leave the device. `make fixtures` writes 12 movements and Python's answers to `shared/test_fixtures/plie.json`. The Python tests and the browser tests both compare themselves with that file: the settings and phase times exactly, and angles to within 0.000001 degrees.
+
+The settings carry a version. The database stores it with the technique, and a test checks that they match.
+
 ### Limits
 
 - Angles are as seen in the flat picture. A knee that bends towards the camera looks straighter than it is, so the camera view matters.
 - It finds knee bends, so it cannot tell a plié from a squat. The dancer names the technique.
 - Quick pliés measure 1 to 3 degrees too shallow because of the smoothing. Those that last less than half a second are not counted.
+- The page shows bends to the nearest 5 degrees, so that it does not suggest more accuracy than it has.
 - The settings come from synthetic movement. They have not been checked on real dancers.
 
 On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in each of these cases: 5 to 30 frames per second, noise up to 12 pixels on a 158-pixel thigh, and depths from 30 to 130 degrees. This shows that the calculation works. It says nothing about accuracy on real people.

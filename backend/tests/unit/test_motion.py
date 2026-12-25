@@ -1,6 +1,8 @@
 import ast
+import json
 import math
 import sys
+from dataclasses import asdict
 from itertools import pairwise
 from pathlib import Path
 
@@ -9,8 +11,9 @@ import pytest
 
 import motion_engine
 from motion_engine import pose
-from motion_engine.plie import Legs, PlieAnalysis, Problem, State, analyse_plie
+from motion_engine.plie import Legs, PlieAnalysis, PlieSettings, Problem, State, analyse_plie
 from motion_engine.pose import Landmark, PoseFrame, joint_angle
+from scripts.plie_fixtures import answer
 from tests.movement import Bend, film, plies, times, without
 
 LEFT_LEG = (pose.LEFT_HIP, pose.LEFT_KNEE, pose.LEFT_ANKLE)
@@ -267,3 +270,26 @@ def test_a_very_small_bend_is_not_counted() -> None:
     result = analyse_plie(film(bend, times(duration)))
     assert result.repetitions == ()
     assert [p.state for p in result.phases] == [State.READY, State.UNKNOWN, State.READY]
+
+
+def test_shared_movements_still_have_these_answers() -> None:
+    """The browser's tests read the same file, so both must agree with it."""
+    path = Path(__file__).parents[3] / "shared/test_fixtures/plie.json"
+    fixture = json.loads(path.read_text())
+    assert fixture["settings"] == asdict(PlieSettings()), "Run `make fixtures`"
+    assert len(fixture["cases"]) == 12
+    for case in fixture["cases"]:
+        frames = [
+            PoseFrame(
+                ms, case["width"], case["height"], {int(i): Landmark(*m) for i, m in marks.items()}
+            )
+            for ms, marks in case["frames"]
+        ]
+        result = json.loads(json.dumps(answer(analyse_plie(frames))))
+        repetitions = result.pop("repetitions")
+        expected = dict(case["answer"])
+        for mine, theirs in zip(repetitions, expected.pop("repetitions"), strict=True):
+            assert mine == pytest.approx(theirs, abs=1e-6), case["name"]
+        standing, wanted = result.pop("standing_bend_deg"), expected.pop("standing_bend_deg")
+        assert standing == (wanted if wanted is None else pytest.approx(wanted, abs=1e-6))
+        assert result == expected, case["name"]

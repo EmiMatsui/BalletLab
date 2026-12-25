@@ -17,7 +17,7 @@ def get_capabilities(request: Request) -> Capabilities:
     settings: Settings = request.app.state.settings
     return Capabilities(
         profile=settings.profile,
-        analysis=AnalysisCapabilities(browser=False, server=False),
+        analysis=AnalysisCapabilities(browser=True, server=False),
         video=VideoCapabilities(
             storage=settings.asset_dir is not None,
             max_bytes=settings.max_video_bytes,

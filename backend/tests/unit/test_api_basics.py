@@ -28,7 +28,7 @@ def test_database_outage_is_a_retryable_503(offline_client: TestClient, path: st
 def test_capabilities_do_not_advertise_unbuilt_features(offline_client: TestClient) -> None:
     body = offline_client.get("/api/v1/capabilities").json()
     assert body["profile"] == "full_local"
-    assert body["analysis"] == {"browser": False, "server": False}
+    assert body["analysis"] == {"browser": True, "server": False}
     assert body["video"]["storage"] is False
     assert len(body["practice_modes"]) == 4
     assert not any(mode["available"] for mode in body["practice_modes"])

@@ -6,7 +6,7 @@ const healthy: Record<string, unknown> = {
   "/readyz": { status: "ok" },
   "/api/v1/capabilities": {
     profile: "full_local",
-    analysis: { browser: false, server: false },
+    analysis: { browser: true, server: false },
     practice_modes: [
       { id: "technique_lab", name: "Technique Lab", available: false },
       { id: "progress_review", name: "Progress Review", available: true },

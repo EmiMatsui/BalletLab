@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
+from motion_engine.plie import PlieSettings
 from tests.conftest import app_for
 
 pytestmark = pytest.mark.integration
@@ -34,9 +35,12 @@ def test_migrations_reverse_and_match_the_models(
     command.upgrade(alembic_config, "head")
 
 
-def test_plie_is_listed_as_planned_and_can_be_fetched(client: TestClient) -> None:
+def test_plie_is_listed_as_experimental_and_can_be_fetched(client: TestClient) -> None:
     items = client.get("/api/v1/techniques").json()["items"]
-    assert [(t["slug"], t["name"], t["status"]) for t in items] == [("plie", "Plié", "planned")]
+    assert [(t["slug"], t["name"], t["status"]) for t in items] == [
+        ("plie", "Plié", "experimental")
+    ]
+    assert items[0]["config_version"] == PlieSettings().version
     assert client.get(f"/api/v1/techniques/{items[0]['id']}").json() == items[0]
 
 

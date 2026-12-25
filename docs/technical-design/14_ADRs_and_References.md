@@ -48,6 +48,8 @@
 
 **ADR-23: Play the video instead of jumping to each frame.** Jumping took 56 to 130 ms per frame and finding a body 25 to 36 ms. For an 11-second video, playing cut the time from 33 to about 13 seconds. Cost: the checked frames differ slightly between runs.
 
+**ADR-24: The plié calculations exist twice.** Running them on the server would mean sending body positions, which are private. The Python version stays because server analysis (v0.5) needs it. Cost: every change is made twice. The shared movements make a difference between the copies fail a test. Compiling one version to run in both places was considered, but it adds a build step for about 250 lines of arithmetic.
+
 ## Open questions
 
 | # | Question | Needed by |

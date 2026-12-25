@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { analysePlie, type PlieAnalysis, SETTINGS } from "./plie";
+import { PlieResults } from "./PlieResults";
 import { coverage, findPoses, frameAt, isClear, PoseError, type PoseFrame, type Poses } from "./poses";
-
-/** Below this, the plié calculations refuse to measure (min_coverage in plie.py). */
-const ENOUGH = 0.6;
 
 const BONES = [
   [11, 12], [11, 23], [12, 24], [23, 24], // body
@@ -14,7 +13,7 @@ const JOINTS = [...new Set(BONES.flat())];
 type State =
   | { name: "idle" }
   | { name: "working"; share: number }
-  | { name: "done"; poses: Poses }
+  | { name: "done"; poses: Poses; analysis: PlieAnalysis }
   | { name: "failed"; message: string };
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -48,7 +47,9 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
       const found = await findPoses(url, maxSeconds, controller.signal, (share) => {
         if (!controller.signal.aborted) setState({ name: "working", share });
       });
-      if (!controller.signal.aborted) setState({ name: "done", poses: found });
+      if (!controller.signal.aborted) {
+        setState({ name: "done", poses: found, analysis: analysePlie(found) });
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof PoseError ? error.message : "Something went wrong.";
@@ -70,11 +71,11 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
       {state.name === "idle" && (
         <>
           <button className="secondary" onClick={() => void start()}>
-            Find body positions
+            Find my pliés
           </button>
           <p className="detail">
-            This happens on your device, and the video is not sent anywhere for it. The first time
-            loads about 20 MB.
+            This finds your body positions and measures each plié, on your device. The video is not
+            sent anywhere for it. The first time loads about 20 MB.
           </p>
         </>
       )}
@@ -91,16 +92,21 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
       )}
       {state.name === "failed" && (
         <div role="alert" className="notice">
-          <p>Body positions were not found. {state.message}</p>
+          <p>Your pliés could not be measured. {state.message}</p>
           <button onClick={() => void start()}>Try again</button>
         </div>
       )}
-      {poses && <Result poses={poses} />}
+      {state.name === "done" && (
+        <>
+          <Coverage poses={state.poses} />
+          {coverage(state.poses).body > 0 && <PlieResults analysis={state.analysis} />}
+        </>
+      )}
     </>
   );
 }
 
-function Result({ poses }: { poses: Poses }) {
+function Coverage({ poses }: { poses: Poses }) {
   const { body, legs } = coverage(poses);
   return (
     <div role="status">
@@ -111,7 +117,7 @@ function Result({ poses }: { poses: Poses }) {
           A body was found in {percent(body)} of the video. Both legs were clear in {percent(legs)}.
         </p>
       )}
-      {legs < ENOUGH && (
+      {legs < SETTINGS.minCoverage && (
         <p>
           Try again with your whole body, from head to feet, in the picture, good light, and the
           camera no more than 4 metres away.
@@ -119,7 +125,7 @@ function Result({ poses }: { poses: Poses }) {
       )}
       {body > 0 && (
         <p className="detail">
-          The lines are the computer&apos;s estimate and can be wrong. They do not judge your plié.
+          The lines are the computer&apos;s estimate and can be wrong.
         </p>
       )}
     </div>

@@ -3,6 +3,9 @@
 It measures and does not judge. Angles are as seen in the flat picture: a knee
 that bends towards the camera looks straighter than it is. It finds knee bends
 that start and end standing, so it cannot tell a plié from a squat.
+
+frontend/src/features/pose/plie.ts is a copy for the browser. Change both, then
+run `make fixtures`.
 """
 
 from collections.abc import Iterator, Sequence
@@ -22,6 +25,7 @@ class PlieSettings:
     They were chosen on synthetic movement and still need checking on real dancers.
     """
 
+    version: str = "1"  # stored with the technique; raise it when a setting changes
     min_visibility: float = 0.5
     min_coverage: float = 0.6  # share of frames in which the legs must be measurable
     max_gap_ms: float = 250  # a longer gap breaks the recording into separate pieces

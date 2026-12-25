@@ -32,24 +32,34 @@ async function screenshot(page: Page, name: string) {
   await page.screenshot({ path: `${folder}/${name}-${test.info().project.name}.png`, fullPage: true });
 }
 
-/** Films a moving square, or a drawn person with bent knees, so no real video is needed. */
-async function makeClip(page: Page, seconds: number, kneeBend?: number) {
+/**
+ * Films a moving square, or a drawn person, so no real video is needed. The
+ * person's knee bends are given as [seconds, degrees], joined by smooth movement.
+ */
+async function makeClip(page: Page, seconds: number, kneeBends?: [number, number][]) {
   await page.addScriptTag({ content: `window.drawFigure = ${drawFigure.toString()}` });
-  const clip = await page.evaluate(async ({ length, bend }) => {
-    const size = bend === undefined ? { width: 320, height: 240 } : { width: 640, height: 480 };
+  const clip = await page.evaluate(async ({ length, bends }) => {
+    const size = bends ? { width: 640, height: 480 } : { width: 320, height: 240 };
     const canvas = Object.assign(document.createElement("canvas"), size);
     const pen = canvas.getContext("2d");
     // The person is filmed in WebM, which does not state its length. MP4 is tested by the square.
-    const types = bend === undefined ? ["video/mp4", "video/webm"] : ["video/webm"];
+    const types = bends ? ["video/webm"] : ["video/mp4", "video/webm"];
     const type = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
     const recorder = new MediaRecorder(canvas.captureStream(15), { mimeType: type });
     const parts: Blob[] = [];
     recorder.ondataavailable = (event) => parts.push(event.data);
     const stopped = new Promise((resolve) => (recorder.onstop = resolve));
     let x = 0;
+    const began = performance.now();
     const timer = setInterval(() => {
       if (!pen) return;
-      if (bend !== undefined) {
+      if (bends) {
+        const now = (performance.now() - began) / 1000;
+        const next = bends.findIndex(([at]) => at > now);
+        const to = bends.at(next) as [number, number]; // -1, after the end, is the last one
+        const from = bends[next - 1] ?? to;
+        const share = to[0] > from[0] ? (now - from[0]) / (to[0] - from[0]) : 1;
+        const bend = from[1] + ((to[1] - from[1]) * (1 - Math.cos(Math.PI * share))) / 2;
         (window as unknown as { drawFigure: typeof drawFigure }).drawFigure(pen, bend);
         return;
       }
@@ -64,7 +74,7 @@ async function makeClip(page: Page, seconds: number, kneeBend?: number) {
     await stopped;
     clearInterval(timer);
     return { type, bytes: Array.from(new Uint8Array(await new Blob(parts).arrayBuffer())) };
-  }, { length: seconds, bend: kneeBend });
+  }, { length: seconds, bends: kneeBends });
   return { name: "plie", mimeType: clip.type, buffer: Buffer.from(clip.bytes) };
 }
 
@@ -188,13 +198,13 @@ test("body positions are found on the device, and nobody is invented", async ({ 
   await signIn(page);
   const file = page.getByLabel("Choose a video from this device");
   await expect(file).toBeEnabled();
-  await file.setInputFiles(await makeClip(page, 2, 60));
+  await file.setInputFiles(await makeClip(page, 2, [[0, 60]]));
   await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
   const sent: string[] = [];
   page.on("request", (request) => {
     if (request.method() !== "GET") sent.push(request.url());
   });
-  await page.getByRole("button", { name: "Find body positions" }).click();
+  await page.getByRole("button", { name: "Find my pliés" }).click();
   await expect(page.getByText(/A body was found in (9\d|100)% of the video/)).toBeVisible({
     timeout: 40_000,
   });
@@ -221,10 +231,12 @@ test("body positions are found on the device, and nobody is invented", async ({ 
     }),
   );
   expect(boxes[1]).toEqual(boxes[0]);
+  // Always bent, so there is no standing position to measure from.
+  await expect(page.getByRole("heading", { name: "Pliés were not measured" })).toBeVisible();
 
   await page.getByRole("button", { name: "Another attempt" }).click();
   await file.setInputFiles(await makeClip(page, 1));
-  await page.getByRole("button", { name: "Find body positions" }).click();
+  await page.getByRole("button", { name: "Find my pliés" }).click();
   await expect(page.getByText("Nobody was found in this video.")).toBeVisible({ timeout: 40_000 });
   await expect(page.locator(".stage svg")).toHaveCount(0);
 
@@ -234,6 +246,35 @@ test("body positions are found on the device, and nobody is invented", async ({ 
     fetch("https://example.com/").then(() => false, () => true),
   );
   expect(blocked).toBe(true);
+});
+
+test("pliés are counted and measured in a filmed drawing", async ({ page }) => {
+  await setKeepVideos(page, false);
+  await signIn(page);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  // Stand, one plié to 60 degrees, stand, a slower one to 90, stand.
+  const clip = await makeClip(page, 8, [
+    [0, 5], [1, 5], [2, 60], [3, 5], [4, 5], [5.5, 90], [7, 5], [8, 5],
+  ]);
+  await file.setInputFiles(clip);
+  await page.getByRole("button", { name: "Find my pliés" }).click();
+  await expect(page.getByRole("heading", { name: "2 pliés found" })).toBeVisible({ timeout: 45_000 });
+  const rows = await page.getByRole("table").locator("tbody tr").all();
+  const numbers = await Promise.all(
+    rows.map(async (row) => (await row.getByRole("cell").allTextContents()).map(parseFloat)),
+  );
+  const [first = [], second = []] = numbers;
+  expect(Math.abs((first[0] ?? 0) - 60)).toBeLessThanOrEqual(10);
+  expect(Math.abs((second[0] ?? 0) - 90)).toBeLessThanOrEqual(10);
+  // The slower plié took longer both ways.
+  expect(second[1]).toBeGreaterThan(first[1] ?? NaN);
+  expect(second[3]).toBeGreaterThan(first[3] ?? NaN);
+  await screenshot(page, "plies");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
 });
 
 test("a browser without WebGL is told why no body positions are found", async ({ page }) => {
@@ -249,7 +290,7 @@ test("a browser without WebGL is told why no body positions are found", async ({
   const file = page.getByLabel("Choose a video from this device");
   await expect(file).toBeEnabled();
   await file.setInputFiles(await makeClip(page, 1));
-  await page.getByRole("button", { name: "Find body positions" }).click();
+  await page.getByRole("button", { name: "Find my pliés" }).click();
   await expect(page.getByRole("alert")).toContainText("This needs WebGL");
   await expect(page.getByLabel("Your video")).toBeVisible();
 });

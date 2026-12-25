@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { PlieAnalysis } from "./plie";
+import { PlieResults } from "./PlieResults";
 import { PoseReview } from "./PoseReview";
 import { coverage, findPoses, frameAt, isClear, type Landmark, PoseError, type Poses } from "./poses";
 
@@ -27,7 +29,7 @@ beforeEach(() => {
 
 const open = () => render(<PoseReview url="blob:video" maxSeconds={60} />);
 const find = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Find body positions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Find my pliés" }));
   await act(async () => undefined);
 };
 
@@ -69,6 +71,7 @@ test("nothing is analysed until asked, and then the result is drawn", async () =
   expect(screen.getByRole("status")).toHaveTextContent("head to feet");
   expect(container.querySelector('[data-joint="26"]')).toBeInTheDocument();
   expect(container.querySelector('[data-joint="25"]')).not.toBeInTheDocument(); // hidden
+  expect(screen.getByRole("heading", { name: "Pliés were not measured" })).toBeVisible();
 });
 
 test("an empty video draws nothing and says so", async () => {
@@ -76,6 +79,7 @@ test("an empty video draws nothing and says so", async () => {
   const { container } = open();
   await find();
   expect(screen.getByRole("status")).toHaveTextContent("Nobody was found");
+  expect(screen.queryByRole("heading", { name: /plié/i })).not.toBeInTheDocument();
   expect(container.querySelector("svg")).not.toBeInTheDocument();
 });
 
@@ -99,4 +103,34 @@ test("cancelling and leaving both stop the work", async () => {
   page.unmount();
   const signals = vi.mocked(findPoses).mock.calls.map((call) => call[2].aborted);
   expect(signals).toEqual([true, true]);
+});
+
+const measured: PlieAnalysis = {
+  problem: null,
+  legs: "both",
+  standingBendDeg: 5,
+  phases: [],
+  repetitions: [
+    { startMs: 1000, bottomStartMs: 1840, bottomEndMs: 2000, endMs: 3100, maxBendDeg: 58.2, confidence: 0.9 },
+  ],
+};
+const show = (changes: Partial<PlieAnalysis>) =>
+  render(<PlieResults analysis={{ ...measured, ...changes }} />);
+
+test("each plié is shown with rounded measurements", () => {
+  show({ legs: "left" });
+  expect(screen.getByRole("heading")).toHaveTextContent("1 plié found");
+  const cells = screen.getAllByRole("cell").map((cell) => cell.textContent);
+  expect(cells).toEqual(["60°", "0.8 s", "0.2 s", "1.1 s"]);
+  expect(screen.getByText(/Only your left leg/)).toBeVisible();
+});
+
+test("finding no pliés is different from being unable to measure", () => {
+  const page = show({ repetitions: [] });
+  expect(screen.getByRole("heading")).toHaveTextContent("No pliés found");
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  page.unmount();
+  show({ problem: "no_standing_position", repetitions: [] });
+  expect(screen.getByRole("heading")).toHaveTextContent("Pliés were not measured");
+  expect(screen.getByText(/No standing position/)).toBeVisible();
 });

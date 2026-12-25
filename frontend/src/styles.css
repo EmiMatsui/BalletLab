@@ -74,3 +74,9 @@ select:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .techniques li { align-items: center; gap: 1rem; overflow-wrap: anywhere; }
 .techniques button { margin: 0; }
 #goals-title ~ label { margin-top: 1rem; }
+
+table { border-collapse: collapse; width: 100%; max-width: 40rem; margin: 0.75rem 0; font-variant-numeric: tabular-nums; }
+th, td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; vertical-align: bottom; border-bottom: 1px solid var(--line); }
+thead th { color: var(--muted); font-size: 0.875rem; }
+.plies { margin: 1.25rem 0; }
+.plies .detail { max-width: 40rem; margin-top: 0.5rem; }

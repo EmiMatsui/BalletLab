@@ -79,7 +79,8 @@ export function HomePage() {
           <section aria-labelledby="record">
             <h2 id="record">Record a practice</h2>
             <p>
-              Film yourself, watch it back, and try again. Movement analysis is not built yet.
+              Film yourself, watch it back, and have your pliés counted and measured on your device.
+              Feedback is not built yet.
             </p>
             <a className="button" href="#/practice">
               Open the camera screen
