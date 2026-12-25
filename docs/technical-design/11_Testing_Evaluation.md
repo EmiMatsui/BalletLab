@@ -4,8 +4,8 @@
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. At desktop and phone width, in Chrome only |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -15,7 +15,7 @@
 
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
 
-- **No real recordings.** Every test video is generated while the tests run.
+- **No real recordings.** Every test video is generated while the tests run. The test dancer is a drawing.
 
 **Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 

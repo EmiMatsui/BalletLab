@@ -1,0 +1,102 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import { PoseReview } from "./PoseReview";
+import { coverage, findPoses, frameAt, isClear, type Landmark, PoseError, type Poses } from "./poses";
+
+vi.mock("./poses", async (original) => ({
+  ...(await original<typeof import("./poses")>()),
+  findPoses: vi.fn(), // jsdom cannot read videos; the browser tests cover this
+}));
+
+const body = (changes: Partial<Landmark> = {}, ids: number[] = []) =>
+  Array.from({ length: 33 }, (_, id) => ({
+    x: 0.5,
+    y: id / 40,
+    visibility: 0.9,
+    ...(ids.includes(id) ? changes : {}),
+  }));
+const poses = (...all: (Landmark[] | null)[]): Poses => ({
+  width: 640,
+  height: 480,
+  frames: all.map((landmarks, i) => ({ timestampMs: (i * 1000) / 15, landmarks })),
+});
+
+beforeEach(() => {
+  vi.mocked(findPoses).mockReset();
+});
+
+const open = () => render(<PoseReview url="blob:video" maxSeconds={60} />);
+const find = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Find body positions" }));
+  await act(async () => undefined);
+};
+
+test("only points that are visible and inside the picture count", () => {
+  expect(isClear({ x: 0, y: 1, visibility: 0.5 })).toBe(true);
+  for (const bad of [
+    undefined,
+    { x: 0.5, y: 0.5, visibility: 0.49 },
+    { x: 1.01, y: 0.5, visibility: 1 },
+    { x: 0.5, y: -0.01, visibility: 1 },
+    { x: NaN, y: 0.5, visibility: 1 },
+  ]) {
+    expect(isClear(bad)).toBe(false);
+  }
+});
+
+test("coverage separates a missing person from hidden legs", () => {
+  const hiddenKnee = body({ visibility: 0.1 }, [25]);
+  expect(coverage(poses(body(), body(), hiddenKnee, null))).toEqual({ body: 0.75, legs: 0.5 });
+  expect(coverage(poses())).toEqual({ body: 0, legs: 0 });
+});
+
+test("the positions follow the time of the video", () => {
+  const found = poses(body(), null, body());
+  expect(frameAt(found, 0)).toBe(found.frames[0]);
+  expect(frameAt(found, 0.07)).toBe(found.frames[1]);
+  expect(frameAt(found, 0.2)).toBe(found.frames[2]);
+  expect(frameAt(found, 9)).toBeUndefined(); // too far from anything that was checked
+  expect(frameAt(poses(), 0)).toBeUndefined();
+});
+
+test("nothing is analysed until asked, and then the result is drawn", async () => {
+  vi.mocked(findPoses).mockResolvedValue(poses(body({ visibility: 0.1 }, [25]), body()));
+  const { container } = open();
+  expect(findPoses).not.toHaveBeenCalled();
+  await find();
+  expect(screen.getByRole("status")).toHaveTextContent("found in 100% of the video");
+  expect(screen.getByRole("status")).toHaveTextContent("legs were clear in 50%");
+  expect(screen.getByRole("status")).toHaveTextContent("head to feet");
+  expect(container.querySelector('[data-joint="26"]')).toBeInTheDocument();
+  expect(container.querySelector('[data-joint="25"]')).not.toBeInTheDocument(); // hidden
+});
+
+test("an empty video draws nothing and says so", async () => {
+  vi.mocked(findPoses).mockResolvedValue(poses(null, null));
+  const { container } = open();
+  await find();
+  expect(screen.getByRole("status")).toHaveTextContent("Nobody was found");
+  expect(container.querySelector("svg")).not.toBeInTheDocument();
+});
+
+test("a problem is explained and can be tried again", async () => {
+  vi.mocked(findPoses).mockRejectedValueOnce(new PoseError("Check your connection."));
+  vi.mocked(findPoses).mockResolvedValue(poses(body()));
+  open();
+  await find();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your connection.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("found in 100%");
+});
+
+test("cancelling and leaving both stop the work", async () => {
+  vi.mocked(findPoses).mockReturnValue(new Promise(() => undefined));
+  const page = open();
+  await find();
+  expect(screen.getByRole("progressbar")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await find();
+  page.unmount();
+  const signals = vi.mocked(findPoses).mock.calls.map((call) => call[2].aborted);
+  expect(signals).toEqual([true, true]);
+});

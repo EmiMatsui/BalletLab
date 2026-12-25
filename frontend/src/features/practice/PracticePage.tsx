@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInProblem, type UserApi } from "../../services/api";
+import { PoseReview } from "../pose/PoseReview";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
 import { KeepVideo } from "./KeepVideo";
 import { type Recording, startRecording } from "./recorder";
@@ -492,9 +493,11 @@ export function PracticePage({ api, onSignedOut }: Props) {
       {phase.name === "review" && (
         <section aria-label="Review">
           <h2>Watch it back</h2>
-          <div className="stage">
-            <video src={phase.url} controls playsInline aria-label="Your video" />
-          </div>
+          <PoseReview
+            key={phase.url}
+            url={phase.url}
+            maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
+          />
           {phase.source === "camera" && (
             <p className="detail">
               This is how others see you, so left and right are swapped compared with the preview.

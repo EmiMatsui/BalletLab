@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Scripts on this page can contact only our own server. The pose library's
+         newer versions report usage to Google, which this would stop. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'" />
     <title>Ballet Lab</title>
   </head>
   <body>

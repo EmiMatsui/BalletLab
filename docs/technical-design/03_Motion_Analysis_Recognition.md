@@ -1,12 +1,13 @@
 # 3. Motion analysis and recognition
 
-**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. Nothing calls them yet: finding a dancer in a video, storing results and showing them come next. Everything else here is proposed.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video and draws them. The two are not connected in the app yet: measuring, storing and showing pliés come next. Everything else here is proposed.
 
 | Part | Status |
 |---|---|
 | Knee angle, landmark validity | Implemented |
 | Plié phases and repetitions, from a finished recording | Implemented |
-| Pose estimation, body-relative and camera-relative views, other features | Proposed for v0.3 |
+| Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
+| Body-relative and camera-relative views, other features | Proposed for v0.3 |
 | Technique registry file | Proposed for v0.3, when a second part needs the settings |
 | Live phases | Proposed for v0.4 |
 | Alignment and recognition | Proposed for v0.6 |
@@ -22,6 +23,15 @@ flowchart LR
 A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**. The code has only the parts used so far: time, image size, x, y and visibility. A landmark that was not found is absent.
 
 Validity is explicit because of the worst v1 defect: missing landmarks stored as zeros became 90° angles and a score of 100. A calculation with an invalid input returns *no measurement*, never a number.
+
+### Finding positions in the browser
+
+1. The dancer presses **Find body positions**. Nothing runs before that.
+2. MediaPipe Pose Landmarker (full model, version 0.10.35) loads from our own server, about 20 MB. It uses the graphics chip, or the processor if that chip cannot run the model. Both need WebGL; without it, the page says so.
+3. The video plays out of sight, and about 15 frames a second are checked, each with its real time in the video. On a slow device it plays slower, so frames are not missed. It pauses while the tab is hidden.
+4. A frame without a person is stored as empty. Points that are hidden or outside the picture are not drawn or counted.
+
+The [model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%203D.pdf) says the model is for one person, no more than 4 metres away, with the head visible. On its test photos the full model placed 91.8% of joints correctly, the lite model 87.0%. Those were not photos of ballet.
 
 MediaPipe's z is a model estimate, not motion capture. Results that depend on depth must say so.
 
@@ -78,6 +88,8 @@ A state machine was chosen over a learned model because it needs no labelled dat
 - The settings come from synthetic movement. They have not been checked on real dancers.
 
 On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in each of these cases: 5 to 30 frames per second, noise up to 12 pixels on a 158-pixel thigh, and depths from 30 to 130 degrees. This shows that the calculation works. It says nothing about accuracy on real people.
+
+On 2026-12-24, a drawn figure doing three pliés was filmed in Chrome, its positions were found by the app's code, and the plié calculations counted three. The deepest bends were 60, 60 and 92 degrees, where 60, 60 and 90 were drawn. A drawing is much easier than a real dancer.
 
 ## Technique registry
 

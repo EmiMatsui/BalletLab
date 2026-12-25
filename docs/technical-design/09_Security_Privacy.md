@@ -48,6 +48,12 @@ The owner comes from the token and is part of each database query, not a check a
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 
+## Finding body positions (implemented)
+
+It happens on the dancer's device. Neither the video nor the positions are sent anywhere.
+
+Versions 1.0 and later of the MediaPipe library report usage to Google, and its notice makes the app responsible for asking people's consent. Two measures avoid this: the version is fixed at 0.10.35, which has no such code, and a Content Security Policy in `index.html` lets scripts contact only our own server. A browser test checks that no other server is contacted and that the policy blocks one. Read the library's privacy notice before updating it.
+
 ## Proposed for the rest of v0.2
 
 - Supabase Auth as the provider, if its projects issue `ES256` or `RS256` tokens. This needs checking.

@@ -103,10 +103,10 @@ The countdown gives the dancer time to step back. The preview is mirrored, which
 flowchart LR
   subgraph Browser
     UI[React app]
-    PW[Pose worker]:::later
+    PW[Pose finder]
   end
   UI -->|REST| API[FastAPI]
-  UI -.-> PW
+  UI --> PW
   API --> DB[(PostgreSQL)]
   API -.-> S[(Private storage)]:::later
   API -.-> Q[Redis]:::later
@@ -143,13 +143,14 @@ Request → request ID and logging middleware → route → database session →
 
 # 3. Motion analysis and recognition
 
-**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. Nothing calls them yet: finding a dancer in a video, storing results and showing them come next. Everything else here is proposed.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video and draws them. The two are not connected in the app yet: measuring, storing and showing pliés come next. Everything else here is proposed.
 
 | Part | Status |
 |---|---|
 | Knee angle, landmark validity | Implemented |
 | Plié phases and repetitions, from a finished recording | Implemented |
-| Pose estimation, body-relative and camera-relative views, other features | Proposed for v0.3 |
+| Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
+| Body-relative and camera-relative views, other features | Proposed for v0.3 |
 | Technique registry file | Proposed for v0.3, when a second part needs the settings |
 | Live phases | Proposed for v0.4 |
 | Alignment and recognition | Proposed for v0.6 |
@@ -165,6 +166,15 @@ flowchart LR
 A `PoseFrame` has a frame ID, `timestamp_ms`, image size, coordinate space, model version, schema version and 33 landmarks. Each landmark has x, y, z, visibility, presence and **validity**. The code has only the parts used so far: time, image size, x, y and visibility. A landmark that was not found is absent.
 
 Validity is explicit because of the worst v1 defect: missing landmarks stored as zeros became 90° angles and a score of 100. A calculation with an invalid input returns *no measurement*, never a number.
+
+### Finding positions in the browser
+
+1. The dancer presses **Find body positions**. Nothing runs before that.
+2. MediaPipe Pose Landmarker (full model, version 0.10.35) loads from our own server, about 20 MB. It uses the graphics chip, or the processor if that chip cannot run the model. Both need WebGL; without it, the page says so.
+3. The video plays out of sight, and about 15 frames a second are checked, each with its real time in the video. On a slow device it plays slower, so frames are not missed. It pauses while the tab is hidden.
+4. A frame without a person is stored as empty. Points that are hidden or outside the picture are not drawn or counted.
+
+The [model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%203D.pdf) says the model is for one person, no more than 4 metres away, with the head visible. On its test photos the full model placed 91.8% of joints correctly, the lite model 87.0%. Those were not photos of ballet.
 
 MediaPipe's z is a model estimate, not motion capture. Results that depend on depth must say so.
 
@@ -221,6 +231,8 @@ A state machine was chosen over a learned model because it needs no labelled dat
 - The settings come from synthetic movement. They have not been checked on real dancers.
 
 On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in each of these cases: 5 to 30 frames per second, noise up to 12 pixels on a 158-pixel thigh, and depths from 30 to 130 degrees. This shows that the calculation works. It says nothing about accuracy on real people.
+
+On 2026-12-24, a drawn figure doing three pliés was filmed in Chrome, its positions were found by the app's code, and the plié calculations counted three. The deepest bends were 60, 60 and 92 degrees, where 60, 60 and 90 were drawn. A drawing is much easier than a real dancer.
 
 ## Technique registry
 
@@ -553,6 +565,12 @@ The owner comes from the token and is part of each database query, not a check a
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Accounts cannot be deleted through the API yet.
 
+## Finding body positions (implemented)
+
+It happens on the dancer's device. Neither the video nor the positions are sent anywhere.
+
+Versions 1.0 and later of the MediaPipe library report usage to Google, and its notice makes the app responsible for asking people's consent. Two measures avoid this: the version is fixed at 0.10.35, which has no such code, and a Content Security Policy in `index.html` lets scripts contact only our own server. A browser test checks that no other server is contacted and that the policy blocks one. Read the library's privacy notice before updating it.
+
 ## Proposed for the rest of v0.2
 
 - Supabase Auth as the provider, if its projects issue `ES256` or `RS256` tokens. This needs checking.
@@ -599,8 +617,8 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. At desktop and phone width, in Chrome only |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -610,7 +628,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
 
-- **No real recordings.** Every test video is generated while the tests run.
+- **No real recordings.** Every test video is generated while the tests run. The test dancer is a drawing.
 
 **Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 
@@ -657,7 +675,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
-| v0.3 | Plié phases and measurements | In progress: calculations only, not connected to the app |
+| v0.3 | Plié phases and measurements | In progress: calculations and body positions work separately, and are not connected yet |
 | v0.4 | Evidence-based feedback, live and after practice | Proposed |
 | v0.5 | Reliable server analysis | Proposed |
 | v0.6 | References, DTW, performance review | Proposed |
@@ -697,7 +715,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Task | Done |
 |---|---|
 | Knee angle, plié phases and repetition count, on synthetic movement | Yes |
-| Find body positions in a recording | No |
+| Find body positions in a recording | Yes, in the browser. Tested with a drawn figure in Chrome, not with real dancers |
 | Technique registry file | No |
 | Store and show results | No |
 | Fixtures shared by Python and the browser | No |
@@ -750,6 +768,12 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-19: The practice page clears a left-over attempt instead of sending a key.** A key helps only when the same request is repeated. Reacting to `ATTEMPT_IN_PROGRESS` also covers a lost discard, a switch from camera to file, and finishing without another try. It needs no database change. It is safe because each practice page has its own session, and an attempt whose start was never confirmed has no recording. Cost: up to three more requests after a failure, and a discarded attempt in the history.
 
 **ADR-20: The plié calculations use plain Python, not NumPy.** They work on six points per frame, so there is nothing for NumPy to speed up. Plain arithmetic is also easy to repeat in TypeScript if the browser needs it. Cost: DTW in v0.6 may still need NumPy.
+
+**ADR-21: Body positions are found in the browser, from the finished video.** The video never has to leave the device, and the server needs no video processing. Checking a finished video allows the more accurate full model, because it does not have to keep up with live movement. Cost: about 20 MB to load the first time, and roughly the length of the video to wait.
+
+**ADR-22: MediaPipe stays at 0.10.35 and is served by the app.** Later versions report usage to Google. The model is downloaded when the app is built and checked against a known SHA-256. Cost: no library updates until this is reviewed again, including security fixes. The library reads only the dancer's own video.
+
+**ADR-23: Play the video instead of jumping to each frame.** Jumping took 56 to 130 ms per frame and finding a body 25 to 36 ms. For an 11-second video, playing cut the time from 33 to about 13 seconds. Cost: the checked frames differ slightly between runs.
 
 ## Open questions
 

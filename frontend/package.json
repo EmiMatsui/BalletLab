@@ -7,7 +7,10 @@
     "node": ">=26"
   },
   "scripts": {
+    "pose-files": "node scripts/pose-files.mjs",
+    "predev": "npm run pose-files",
     "dev": "vite",
+    "prebuild": "npm run pose-files",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
@@ -16,6 +19,7 @@
     "gen:api": "openapi-typescript ../shared/contracts/openapi.json -o src/types/api.ts"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.35",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

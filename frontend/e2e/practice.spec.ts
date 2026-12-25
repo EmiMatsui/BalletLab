@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { drawFigure } from "./figure";
 
 // These tests leave their sessions, and one small generated clip per run, with
 // the made-up users e2e-desktop and e2e-phone.
@@ -31,12 +32,16 @@ async function screenshot(page: Page, name: string) {
   await page.screenshot({ path: `${folder}/${name}-${test.info().project.name}.png`, fullPage: true });
 }
 
-/** Films a moving square in the browser, so no real video is needed. */
-async function makeClip(page: Page, seconds: number) {
-  const clip = await page.evaluate(async (length) => {
-    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 240 });
+/** Films a moving square, or a drawn person with bent knees, so no real video is needed. */
+async function makeClip(page: Page, seconds: number, kneeBend?: number) {
+  await page.addScriptTag({ content: `window.drawFigure = ${drawFigure.toString()}` });
+  const clip = await page.evaluate(async ({ length, bend }) => {
+    const size = bend === undefined ? { width: 320, height: 240 } : { width: 640, height: 480 };
+    const canvas = Object.assign(document.createElement("canvas"), size);
     const pen = canvas.getContext("2d");
-    const type = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+    // The person is filmed in WebM, which does not state its length. MP4 is tested by the square.
+    const types = bend === undefined ? ["video/mp4", "video/webm"] : ["video/webm"];
+    const type = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
     const recorder = new MediaRecorder(canvas.captureStream(15), { mimeType: type });
     const parts: Blob[] = [];
     recorder.ondataavailable = (event) => parts.push(event.data);
@@ -44,6 +49,10 @@ async function makeClip(page: Page, seconds: number) {
     let x = 0;
     const timer = setInterval(() => {
       if (!pen) return;
+      if (bend !== undefined) {
+        (window as unknown as { drawFigure: typeof drawFigure }).drawFigure(pen, bend);
+        return;
+      }
       pen.fillStyle = "white";
       pen.fillRect(0, 0, 320, 240);
       pen.fillStyle = "black";
@@ -55,7 +64,7 @@ async function makeClip(page: Page, seconds: number) {
     await stopped;
     clearInterval(timer);
     return { type, bytes: Array.from(new Uint8Array(await new Blob(parts).arrayBuffer())) };
-  }, seconds);
+  }, { length: seconds, bend: kneeBend });
   return { name: "plie", mimeType: clip.type, buffer: Buffer.from(clip.bytes) };
 }
 
@@ -168,6 +177,81 @@ test("a chosen video is sent only after opting in", async ({ page }) => {
   await screenshot(page, "session");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(again).toBeVisible();
+});
+
+test("body positions are found on the device, and nobody is invented", async ({ page }) => {
+  await setKeepVideos(page, false);
+  const contacted = new Set<string>();
+  page.on("request", (request) => {
+    if (request.url().startsWith("http")) contacted.add(new URL(request.url()).origin);
+  });
+  await signIn(page);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  await file.setInputFiles(await makeClip(page, 2, 60));
+  await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(request.url());
+  });
+  await page.getByRole("button", { name: "Find body positions" }).click();
+  await expect(page.getByText(/A body was found in (9\d|100)% of the video/)).toBeVisible({
+    timeout: 40_000,
+  });
+  await screenshot(page, "poses");
+
+  // The drawn knees are bent by exactly 60 degrees.
+  const joint = async (id: number) => {
+    const circle = page.locator(`[data-joint="${id}"]`);
+    return [Number(await circle.getAttribute("cx")), Number(await circle.getAttribute("cy"))] as const;
+  };
+  for (const [hipId, kneeId, ankleId] of [[23, 25, 27], [24, 26, 28]] as const) {
+    const [hip, knee, ankle] = [await joint(hipId), await joint(kneeId), await joint(ankleId)];
+    const direction = (to: readonly [number, number]) => Math.atan2(to[1] - knee[1], to[0] - knee[0]);
+    const angle = Math.abs(((direction(hip) - direction(ankle)) * 180) / Math.PI);
+    const bend = 180 - Math.min(angle, 360 - angle);
+    expect(Math.abs(bend - 60)).toBeLessThan(10);
+  }
+
+  // The same place in the picture and on the screen: the drawing lies on the video.
+  const boxes = await page.evaluate(() =>
+    [".stage video", ".stage svg"].map((selector) => {
+      const { x, y, width, height } = document.querySelector(selector)?.getBoundingClientRect() ?? {};
+      return [x, y, width, height].map((n) => Math.round(n ?? -1));
+    }),
+  );
+  expect(boxes[1]).toEqual(boxes[0]);
+
+  await page.getByRole("button", { name: "Another attempt" }).click();
+  await file.setInputFiles(await makeClip(page, 1));
+  await page.getByRole("button", { name: "Find body positions" }).click();
+  await expect(page.getByText("Nobody was found in this video.")).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".stage svg")).toHaveCount(0);
+
+  expect(sent.filter((url) => !url.includes("/sessions/") && !url.includes("/attempts/"))).toEqual([]);
+  expect([...contacted]).toEqual([new URL(page.url()).origin]);
+  const blocked = await page.evaluate(() =>
+    fetch("https://example.com/").then(() => false, () => true),
+  );
+  expect(blocked).toBe(true);
+});
+
+test("a browser without WebGL is told why no body positions are found", async ({ page }) => {
+  await setKeepVideos(page, false);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      if (String(args[0]).startsWith("webgl")) return null;
+      return Reflect.apply(original, this, args) as null;
+    } as typeof original;
+  });
+  await signIn(page);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  await file.setInputFiles(await makeClip(page, 1));
+  await page.getByRole("button", { name: "Find body positions" }).click();
+  await expect(page.getByRole("alert")).toContainText("This needs WebGL");
+  await expect(page.getByLabel("Your video")).toBeVisible();
 });
 
 test("a lost answer does not create a second session", async ({ page }) => {

@@ -42,6 +42,12 @@
 
 **ADR-20: The plié calculations use plain Python, not NumPy.** They work on six points per frame, so there is nothing for NumPy to speed up. Plain arithmetic is also easy to repeat in TypeScript if the browser needs it. Cost: DTW in v0.6 may still need NumPy.
 
+**ADR-21: Body positions are found in the browser, from the finished video.** The video never has to leave the device, and the server needs no video processing. Checking a finished video allows the more accurate full model, because it does not have to keep up with live movement. Cost: about 20 MB to load the first time, and roughly the length of the video to wait.
+
+**ADR-22: MediaPipe stays at 0.10.35 and is served by the app.** Later versions report usage to Google. The model is downloaded when the app is built and checked against a known SHA-256. Cost: no library updates until this is reviewed again, including security fixes. The library reads only the dancer's own video.
+
+**ADR-23: Play the video instead of jumping to each frame.** Jumping took 56 to 130 ms per frame and finding a body 25 to 36 ms. For an 11-second video, playing cut the time from 33 to about 13 seconds. Cost: the checked frames differ slightly between runs.
+
 ## Open questions
 
 | # | Question | Needed by |

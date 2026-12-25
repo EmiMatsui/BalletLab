@@ -37,6 +37,9 @@ test-results/
 .ruff_cache/
 .dev-auth/
 
+# Copied and downloaded by frontend/scripts/pose-files.mjs
+/frontend/public/pose/
+
 # Video never goes into Git: recordings are private or need permission
 /local-reference/
 *.mp4

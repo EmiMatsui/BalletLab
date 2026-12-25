@@ -6,10 +6,10 @@
 flowchart LR
   subgraph Browser
     UI[React app]
-    PW[Pose worker]:::later
+    PW[Pose finder]
   end
   UI -->|REST| API[FastAPI]
-  UI -.-> PW
+  UI --> PW
   API --> DB[(PostgreSQL)]
   API -.-> S[(Private storage)]:::later
   API -.-> Q[Redis]:::later
