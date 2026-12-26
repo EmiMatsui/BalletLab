@@ -38,6 +38,7 @@
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | Yes |
+| Deleting an account and everything in it | Yes. Deleting it at the sign-in provider waits for the provider |
 
 ## v0.3 tasks
 

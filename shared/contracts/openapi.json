@@ -2764,6 +2764,44 @@
       }
     },
     "/api/v1/users/me": {
+      "delete": {
+        "description": "Delete the account with its sessions, measurements and videos. This cannot be undone.\n\nTokens issued before this are refused from now on. Signing in again starts a new,\nempty account.",
+        "operationId": "delete_me_api_v1_users_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Me",
+        "tags": [
+          "users"
+        ]
+      },
       "get": {
         "operationId": "get_me_api_v1_users_me_get",
         "responses": {

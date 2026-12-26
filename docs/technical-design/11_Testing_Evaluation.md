@@ -25,6 +25,8 @@
 
 On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail. For the plié calculations, 13 parts were changed or removed one at a time. Three were missed at first, so tests were added until each one was caught.
 
+On 2026-12-25, 13 parts of deleting an account were changed or removed one at a time. Two were missed at first: locking the user, without which a video kept in a brand-new session could be left behind, and deleting the same account twice. Both now have a test.
+
 ## Evaluating movement analysis (proposed)
 
 Software tests show that the calculation is right. They do not show that the feedback is good ballet advice. These are evaluated separately: pose quality, phases, repetition counts, alignment and feedback. Reports include how often the system declined to answer.

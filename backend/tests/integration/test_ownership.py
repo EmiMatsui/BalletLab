@@ -109,7 +109,7 @@ def test_same_subject_from_another_issuer_is_another_user(migrated_database: str
 
     engine = create_engine(migrated_database)
     with Session(engine) as db:
-        first = find_or_create_user(db, Identity("https://a.test", "alice"))
-        second = find_or_create_user(db, Identity("https://b.test", "alice"))
+        first = find_or_create_user(db, Identity("https://a.test", "alice", 0))
+        second = find_or_create_user(db, Identity("https://b.test", "alice", 0))
         assert first.id != second.id
     engine.dispose()

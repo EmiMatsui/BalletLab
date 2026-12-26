@@ -74,6 +74,7 @@ beforeEach(() => {
   let attempt = 0;
   api = {
     getMe: vi.fn(),
+    deleteAccount: vi.fn(),
     createSession: vi.fn().mockResolvedValue({ id: "session" }),
     completeSession: vi.fn().mockResolvedValue({}),
     startAttempt: vi.fn(() => Promise.resolve({ id: `attempt-${++attempt}` })),

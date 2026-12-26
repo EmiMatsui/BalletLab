@@ -93,6 +93,8 @@ Instead of recording, the dancer can choose a video from the device. It goes str
 
 **Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Whether to save measurements is a separate choice from keeping videos. The choice of spoken cues is on the Practice page, next to the live coach.
 
+**Implemented, deleting the account:** Settings offers it, lists what will be lost, and asks first. Afterwards the dancer is signed out, also in other tabs, and can start again with an empty account.
+
 **Implemented, coaching:** feedback after each attempt, a live coach while recording, comparing two videos, and progress with one suggested focus. Documents 4 and 5 describe the rules.
 
 The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.
@@ -418,6 +420,10 @@ stateDiagram-v2
 
 Other tables are added by the milestone that uses them. An unused table is a guess that later needs a migration to correct.
 
+### Deleted accounts (migration `0007`)
+
+`account_deletions` holds a SHA-256 of the sign-in identity and the time. It stops an old token from creating the account again. Rows older than 8 days are removed when the next account is deleted.
+
 ## Proposed
 
 ```mermaid
@@ -438,7 +444,7 @@ erDiagram
 | Milestone | Tables |
 |---|---|
 | v0.4 | feedback_deliveries |
-| v0.5 | analysis_jobs, outbox_events, deletion_jobs |
+| v0.5 | analysis_jobs, outbox_events |
 | v0.6 | reference_motions, reference_versions, attempt_annotations |
 
 ## Rules
@@ -468,6 +474,7 @@ These need a sign-in token, and can also return 401 and 503:
 | Request | Success | Other failures |
 |---|---|---|
 | `GET /api/v1/users/me` | 200; creates the account on first use | |
+| `DELETE /api/v1/users/me` | 204; deletes the account and everything in it | |
 | `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
 | `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
 | `POST /api/v1/sessions` | 201; accepts an `Idempotency-Key` | 422 |
@@ -491,6 +498,8 @@ These need a sign-in token, and can also return 401 and 503:
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
+
+After an account is deleted, tokens issued before that moment get 401 `ACCOUNT_DELETED`. Repeating the deletion returns 204.
 
 ## Repeating a request safely
 
@@ -633,7 +642,8 @@ The owner comes from the token and is part of each database query, not a check a
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
-- Accounts cannot be deleted through the API yet.
+- Deleting an account does not delete it at the sign-in provider, because none is connected. This must be added with the provider, or the person could still sign in, to an empty account.
+- The record of a deleted account is removed only when another account is deleted after 8 days. A token valid for longer than that could create an empty account again.
 
 ## Finding body positions (implemented)
 
@@ -652,7 +662,20 @@ Raw video and derived data are separate choices. The default is not to keep raw 
 
 ## Deletion
 
-Mark as deleting → block new work and links → fence active jobs → remove files → invalidate aggregates → record completion. Provider backups may keep data for longer, and the interface must say so unless the provider's policy has been checked.
+**Implemented for accounts:** `DELETE /api/v1/users/me` removes the profile, goals, sessions, attempts, measurements and videos.
+
+| Step | How |
+|---|---|
+| Block new work | The user's row is locked, so nothing can be added |
+| Finish or refuse running work | A video or result being saved holds its session's lock, so the deletion waits and then deletes it too. An upload that is still arriving is refused at the end |
+| Remove files | Before the rows. After a failure the account still exists, and deleting it again finishes the work |
+| Invalidate aggregates | Progress and advice are worked out from the measurements, so they go with them |
+| Prevent a return | Tokens issued before the deletion are refused (ADR-30) |
+| Record completion | One row with a hash of the identity and the time, saved together with the deletion |
+
+There is no "deleting" state, because it all happens in one transaction. Work on the server that lasts longer than a request, planned for v0.5, would need one.
+
+Videos copied into `accuracy-data/` for the accuracy check are outside the app and must be deleted by hand. Provider backups may keep data for longer, and the interface must say so unless the provider's policy has been checked.
 
 ## Reference recordings
 
@@ -707,6 +730,8 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 ## Deliberate breaks
 
 On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail. For the plié calculations, 13 parts were changed or removed one at a time. Three were missed at first, so tests were added until each one was caught.
+
+On 2026-12-25, 13 parts of deleting an account were changed or removed one at a time. Two were missed at first: locking the user, without which a video kept in a brand-new session could be left behind, and deleting the same account twice. Both now have a test.
 
 ## Evaluating movement analysis (proposed)
 
@@ -788,6 +813,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Screens for past sessions and settings | Yes |
 | Upload with limits, through a local storage adapter | Yes |
 | Idempotency keys for creating sessions | Yes |
+| Deleting an account and everything in it | Yes. Deleting it at the sign-in provider waits for the provider |
 
 ## v0.3 tasks
 
@@ -866,6 +892,8 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 **ADR-28: No Redis or Celery yet.** The browser measures everything, so a queue would carry no work. It becomes useful if videos are analysed on the server. Cost: the reliability work planned for v0.5 is not done.
 
 **ADR-29: One request saves a browser result.** The specification creates an empty run first and then fills it in. That suits work that takes time. The browser already has the result, so two steps would only add a state in which the result is missing. Cost: server analysis will need its own request.
+
+**ADR-30: Remember a deleted account briefly, as a hash.** Accounts are created on the first signed-in request (ADR-9), and a token stays valid until it expires. A page left open in another tab would therefore create the account again, seconds after the dancer was told that it is gone. The app compares the token's time of issue with the time of deletion. It looks only when no account is found, so normal requests are not slower. Cost: a trace of the deletion remains for at least 8 days. Someone who knows an identity could check whether it was deleted.
 
 ## Open questions
 

@@ -18,7 +18,7 @@ export class ApiError extends Error {
 
 /** The sign-in ran out or was refused, so the dancer has to sign in again. */
 export function isSignInProblem(error: unknown): error is ApiError {
-  return error instanceof ApiError && ["TOKEN_EXPIRED", "INVALID_TOKEN"].includes(error.code);
+  return error instanceof ApiError && ["TOKEN_EXPIRED", "INVALID_TOKEN", "ACCOUNT_DELETED"].includes(error.code);
 }
 
 function isErrorResponse(body: unknown): body is Schemas["ErrorResponse"] {
@@ -82,6 +82,7 @@ export function createUserApi(token: string) {
     });
   return {
     getMe: () => send<Schemas["UserOut"]>("GET", "/users/me"),
+    deleteAccount: () => send<undefined>("DELETE", "/users/me"),
     /** Repeating a call with the same key and body returns the first session. */
     createSession: (body: Schemas["SessionCreate"], key: string) =>
       request<PracticeSession>("/api/v1/sessions", {

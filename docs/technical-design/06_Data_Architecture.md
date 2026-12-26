@@ -49,6 +49,10 @@ stateDiagram-v2
 
 Other tables are added by the milestone that uses them. An unused table is a guess that later needs a migration to correct.
 
+### Deleted accounts (migration `0007`)
+
+`account_deletions` holds a SHA-256 of the sign-in identity and the time. It stops an old token from creating the account again. Rows older than 8 days are removed when the next account is deleted.
+
 ## Proposed
 
 ```mermaid
@@ -69,7 +73,7 @@ erDiagram
 | Milestone | Tables |
 |---|---|
 | v0.4 | feedback_deliveries |
-| v0.5 | analysis_jobs, outbox_events, deletion_jobs |
+| v0.5 | analysis_jobs, outbox_events |
 | v0.6 | reference_motions, reference_versions, attempt_annotations |
 
 ## Rules

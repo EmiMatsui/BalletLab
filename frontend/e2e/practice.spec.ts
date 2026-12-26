@@ -601,3 +601,40 @@ test("the accuracy check measures a folder of videos with the app's code", async
   expect(videos[1].repetitions).toHaveLength(1);
   expect(Math.abs(videos[1].repetitions[0].maxBendDeg - 60)).toBeLessThanOrEqual(10);
 });
+
+test("deleting the account signs out every tab, and an old token cannot bring it back", async ({ page, context }, info) => {
+  // Someone else than in the other tests, who need their accounts.
+  const newToken = async () => {
+    const command = ["run", "python", "scripts/dev_token.py", `e2e-leaving-${info.project.name}`];
+    return (await promisify(execFile)("uv", command, { cwd: "../backend" })).stdout.trim();
+  };
+  const enter = async (tab: Page, token: string) => {
+    await tab.goto("/#/settings");
+    await tab.getByLabel("Local test token").fill(token);
+    await tab.getByRole("button", { name: "Sign in" }).click();
+    await expect(tab.getByRole("button", { name: "Save settings" })).toBeVisible();
+  };
+  const old = await newToken();
+  const other = await context.newPage();
+  await enter(page, old);
+  await enter(other, old);
+  await page.getByLabel("New goal").fill("Leave no trace");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await screenshot(page, "delete-account");
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Your account was deleted.");
+  await other.getByRole("link", { name: "Past sessions" }).click();
+  await expect(other.getByRole("alert")).toContainText("This account was deleted.");
+  await other.getByLabel("Local test token").fill(old);
+  await other.getByRole("button", { name: "Sign in" }).click();
+  await expect(other.getByRole("alert")).toContainText("This account was deleted.");
+
+  await enter(page, await newToken());
+  await expect(page.getByRole("list", { name: "Your goals" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete my account" }).click(); // tidy up
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Your account was deleted.");
+});

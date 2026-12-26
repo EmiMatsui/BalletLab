@@ -6,10 +6,14 @@ import { SettingsPage } from "./SettingsPage";
 const profile = { experience_level: null, goals: ["Balance"], keep_raw_video: false, keep_derived_data: false };
 const updateProfile = vi.fn();
 const deleteAllAnalyses = vi.fn().mockResolvedValue(undefined);
+const deleteAccount = vi.fn();
+const onSignedOut = vi.fn();
 let storage: boolean;
 
 beforeEach(() => {
   storage = true;
+  deleteAccount.mockReset().mockResolvedValue(undefined);
+  onSignedOut.mockReset();
   updateProfile.mockReset().mockImplementation((changes: object) =>
     Promise.resolve({ ...profile, ...changes }),
   );
@@ -20,8 +24,8 @@ beforeEach(() => {
 });
 
 const open = async () => {
-  const api = { getProfile: () => Promise.resolve(profile), updateProfile, deleteAllAnalyses };
-  render(<SettingsPage api={api as unknown as UserApi} onSignedOut={vi.fn()} />);
+  const api = { getProfile: () => Promise.resolve(profile), updateProfile, deleteAllAnalyses, deleteAccount };
+  render(<SettingsPage api={api as unknown as UserApi} onSignedOut={onSignedOut} />);
   await screen.findByRole("button", { name: "Save settings" });
 };
 const type = (value: string) =>
@@ -98,4 +102,31 @@ test("deleting every measurement asks first and does not save the form", async (
   expect(await screen.findByText("Your measurements were deleted.")).toBeVisible();
   expect(deleteAllAnalyses).toHaveBeenCalledTimes(1);
   expect(updateProfile).not.toHaveBeenCalled();
+});
+
+const confirmAccount = async () => {
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  expect(screen.getByRole("group", { name: "Delete my account" })).toHaveTextContent(
+    "sessions, measurements and kept videos will all be deleted. This cannot be undone.",
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  expect(deleteAccount).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+};
+
+test("deleting the account asks first, then signs out", async () => {
+  await confirmAccount();
+  await vi.waitFor(() => expect(onSignedOut).toHaveBeenCalledWith("Your account was deleted."));
+  expect(deleteAccount).toHaveBeenCalledTimes(1);
+});
+
+test("a failed account deletion does not claim success, and can be repeated", async () => {
+  deleteAccount.mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "No connection.", true));
+  await confirmAccount();
+  expect(await screen.findByRole("alert")).toHaveTextContent("No connection.");
+  expect(onSignedOut).not.toHaveBeenCalled();
+  deleteAccount.mockRejectedValueOnce(new ApiError("TOKEN_EXPIRED", "Expired.", false));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+  await vi.waitFor(() => expect(onSignedOut).toHaveBeenCalledWith("Expired."));
 });

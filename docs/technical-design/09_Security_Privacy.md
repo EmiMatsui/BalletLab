@@ -54,7 +54,8 @@ The owner comes from the token and is part of each database query, not a check a
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
 - There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
-- Accounts cannot be deleted through the API yet.
+- Deleting an account does not delete it at the sign-in provider, because none is connected. This must be added with the provider, or the person could still sign in, to an empty account.
+- The record of a deleted account is removed only when another account is deleted after 8 days. A token valid for longer than that could create an empty account again.
 
 ## Finding body positions (implemented)
 
@@ -73,7 +74,20 @@ Raw video and derived data are separate choices. The default is not to keep raw 
 
 ## Deletion
 
-Mark as deleting → block new work and links → fence active jobs → remove files → invalidate aggregates → record completion. Provider backups may keep data for longer, and the interface must say so unless the provider's policy has been checked.
+**Implemented for accounts:** `DELETE /api/v1/users/me` removes the profile, goals, sessions, attempts, measurements and videos.
+
+| Step | How |
+|---|---|
+| Block new work | The user's row is locked, so nothing can be added |
+| Finish or refuse running work | A video or result being saved holds its session's lock, so the deletion waits and then deletes it too. An upload that is still arriving is refused at the end |
+| Remove files | Before the rows. After a failure the account still exists, and deleting it again finishes the work |
+| Invalidate aggregates | Progress and advice are worked out from the measurements, so they go with them |
+| Prevent a return | Tokens issued before the deletion are refused (ADR-30) |
+| Record completion | One row with a hash of the identity and the time, saved together with the deletion |
+
+There is no "deleting" state, because it all happens in one transaction. Work on the server that lasts longer than a request, planned for v0.5, would need one.
+
+Videos copied into `accuracy-data/` for the accuracy check are outside the app and must be deleted by hand. Provider backups may keep data for longer, and the interface must say so unless the provider's policy has been checked.
 
 ## Reference recordings
 

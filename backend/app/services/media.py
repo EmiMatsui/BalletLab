@@ -14,14 +14,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.auth import own_profile
 from app.core.config import Settings
 from app.core.errors import ApiError
 from app.core.storage import LocalStorage
 from app.core.video import VideoInfo
-from app.models import Attempt, DancerProfile, MediaAsset, PracticeSession, User
+from app.models import Attempt, MediaAsset, PracticeSession, User
 from app.schemas.media import AssetCreate
 
 # An upload that never arrived stops counting towards the quota after this.
@@ -33,7 +34,7 @@ def _asset_not_found() -> ApiError:
 
 
 def _require_consent(db: Session, user_id: uuid.UUID) -> None:
-    if not db.get_one(DancerProfile, user_id, populate_existing=True).keep_raw_video:
+    if not own_profile(db, user_id).keep_raw_video:
         raise ApiError(403, "CONSENT_REQUIRED", "Turn on keeping videos before sending one.")
 
 
@@ -161,17 +162,16 @@ def delete_asset(
     db.commit()
 
 
-def delete_session_files(db: Session, storage: LocalStorage | None, session_id: uuid.UUID) -> None:
-    """Call with the session row locked, just before deleting it."""
+def delete_files(db: Session, storage: LocalStorage | None, sessions: ColumnElement[bool]) -> None:
+    """Call with these sessions locked, just before deleting them."""
     keys = db.scalars(
         select(MediaAsset.storage_key)
         .join(Attempt, Attempt.id == MediaAsset.attempt_id)
-        .where(Attempt.session_id == session_id)
+        .join(PracticeSession, PracticeSession.id == Attempt.session_id)
+        .where(sessions)
     ).all()
     if keys and storage is None:
-        raise ApiError(
-            503, "STORAGE_NOT_CONFIGURED", "This session's videos cannot be deleted now."
-        )
+        raise ApiError(503, "STORAGE_NOT_CONFIGURED", "The kept videos cannot be deleted now.")
     for key in keys:
         if storage is not None:
             storage.delete(key)

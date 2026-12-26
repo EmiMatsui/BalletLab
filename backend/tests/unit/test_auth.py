@@ -134,8 +134,10 @@ def test_keys_from_a_provider_url(key_server: http.server.HTTPServer) -> None:
     url = f"http://127.0.0.1:{key_server.server_port}/jwks.json"
     app = app_for(UNREACHABLE_DB, auth_issuer=ISSUER, auth_jwks_url=url)
     verifier: TokenVerifier = app.state.token_verifier
-    token = sign_in("alice")["Authorization"].split()[1]
-    assert verifier.verify(token) == Identity(issuer=ISSUER, subject="alice")
+    token = sign_in("alice", iat=1_700_000_000)["Authorization"].split()[1]
+    assert verifier.verify(token) == Identity(
+        issuer=ISSUER, subject="alice", issued_at=1_700_000_000
+    )
 
 
 def test_unreachable_provider_is_retryable_not_a_rejection() -> None:

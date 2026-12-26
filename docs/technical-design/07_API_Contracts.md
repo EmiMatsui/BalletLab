@@ -17,6 +17,7 @@ These need a sign-in token, and can also return 401 and 503:
 | Request | Success | Other failures |
 |---|---|---|
 | `GET /api/v1/users/me` | 200; creates the account on first use | |
+| `DELETE /api/v1/users/me` | 204; deletes the account and everything in it | |
 | `GET`, `PATCH /api/v1/users/me/profile` | 200 | 422 |
 | `GET /api/v1/sessions` | 200, newest first, by cursor | 422 |
 | `POST /api/v1/sessions` | 201; accepts an `Idempotency-Key` | 422 |
@@ -40,6 +41,8 @@ These need a sign-in token, and can also return 401 and 503:
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
 The rest of the catalog in section 13 of the specification is **proposed** and arrives with its milestone.
+
+After an account is deleted, tokens issued before that moment get 401 `ACCOUNT_DELETED`. Repeating the deletion returns 204.
 
 ## Repeating a request safely
 

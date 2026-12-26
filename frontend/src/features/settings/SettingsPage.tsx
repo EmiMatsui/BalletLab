@@ -53,6 +53,24 @@ export function SettingsPage({ api, onSignedOut }: Props) {
             />
             <p role="status">{erased && "Your measurements were deleted."}</p>
           </section>
+          <section aria-labelledby="account">
+            <h2 id="account">Delete your account</h2>
+            <p>This also signs you out everywhere. You can start again with an empty account.</p>
+            <ConfirmDelete
+              label="Delete my account"
+              warning="Your settings, goals, sessions, measurements and kept videos will all be deleted."
+              onConfirm={async () => {
+                try {
+                  await api.deleteAccount();
+                } catch (error) {
+                  if (!isSignInProblem(error)) throw error;
+                  onSignedOut(error.message);
+                  return;
+                }
+                onSignedOut("Your account was deleted.");
+              }}
+            />
+          </section>
         </>
       )}
     </main>

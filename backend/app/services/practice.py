@@ -17,11 +17,12 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.auth import account_deleted
 from app.core.errors import ApiError
 from app.core.storage import LocalStorage
-from app.models import AnalysisRun, Attempt, MediaAsset, PracticeSession, Technique
+from app.models import AnalysisRun, Attempt, MediaAsset, PracticeSession, Technique, User
 from app.schemas.practice import AttemptCreate, AttemptUpdate, SessionCreate, SessionUpdate
-from app.services.media import delete_session_files
+from app.services.media import delete_files
 
 ENDED = ("completed", "cancelled")
 
@@ -36,6 +37,10 @@ def create_session(
     """Create a session, or return the one this user already created with this key."""
     if data.technique_id is not None and db.get(Technique, data.technique_id) is None:
         raise ApiError(422, "UNKNOWN_TECHNIQUE", "No technique has this ID.")
+    # The insert needs this lock anyway. Asking first shows whether the account still exists.
+    owner = select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)
+    if db.scalar(owner) is None:
+        raise account_deleted()
     wanted = data.model_dump()
     new = insert(PracticeSession).values(user_id=user_id, idempotency_key=key, **wanted)
     # One statement, so simultaneous repeats cannot both insert. The update changes
@@ -134,7 +139,7 @@ def delete_session(
     db: Session, storage: LocalStorage | None, user_id: uuid.UUID, session_id: uuid.UUID
 ) -> None:
     practice = get_session(db, user_id, session_id, lock=True)
-    delete_session_files(db, storage, session_id)
+    delete_files(db, storage, PracticeSession.id == session_id)
     db.delete(practice)
     db.commit()
 

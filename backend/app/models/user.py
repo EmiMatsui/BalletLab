@@ -29,6 +29,20 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AccountDeletion(Base):
+    """Proof that an account was deleted, kept for a short time.
+
+    A sign-in token stays valid until it expires. Without this, a page left open
+    in another tab would quietly create the account again.
+    """
+
+    __tablename__ = "account_deletions"
+
+    # A SHA-256 of who the account belonged to, so the row does not name them.
+    identity_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class DancerProfile(Base):
     __tablename__ = "dancer_profiles"
     __table_args__ = (

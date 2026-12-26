@@ -5,9 +5,10 @@ from app.models.base import Base
 from app.models.media import MediaAsset
 from app.models.practice import Attempt, PracticeSession
 from app.models.technique import Technique
-from app.models.user import DancerProfile, User
+from app.models.user import AccountDeletion, DancerProfile, User
 
 __all__ = [
+    "AccountDeletion",
     "AnalysisRun",
     "Attempt",
     "Base",

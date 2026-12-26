@@ -4,7 +4,9 @@ The API never sees passwords. An identity provider signs a token with its
 private key, and this module checks it with the matching public key.
 """
 
+import hashlib
 import json
+import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -18,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.db import SessionDep
 from app.core.errors import ApiError, ErrorResponse
-from app.models import DancerProfile, User
+from app.models import AccountDeletion, DancerProfile, User
 
 # Only public-key algorithms. Allowing HS256 would let someone sign a token
 # using the (public) verification key as if it were a shared secret.
@@ -36,10 +38,21 @@ AUTH_ERRORS: dict[int | str, dict[str, Any]] = {
 class Identity:
     issuer: str
     subject: str
+    issued_at: float  # seconds since 1970
+
+    @property
+    def hash(self) -> str:
+        return hashlib.sha256(f"{self.issuer}\n{self.subject}".encode()).hexdigest()
 
 
 def _unauthorized(code: str, message: str) -> ApiError:
     return ApiError(401, code, message, headers={"WWW-Authenticate": "Bearer"})
+
+
+def account_deleted() -> ApiError:
+    return _unauthorized(
+        "ACCOUNT_DELETED", "This account was deleted. Sign in again to start a new one."
+    )
 
 
 class TokenVerifier:
@@ -85,7 +98,7 @@ class TokenVerifier:
         subject = claims["sub"]
         if not subject or len(subject) > MAX_SUBJECT_LENGTH:
             raise _unauthorized("INVALID_TOKEN", "The sign-in token is not valid.")
-        return Identity(issuer=claims["iss"], subject=subject)
+        return Identity(issuer=claims["iss"], subject=subject, issued_at=claims["iat"])
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -117,6 +130,11 @@ def find_or_create_user(session: Session, identity: Identity) -> User:
         .returning(User.id)
     )
     if new_id is not None:
+        # Checked after the insert, which waits for a deletion that is still running.
+        # Raising here undoes the insert.
+        deletion = session.get(AccountDeletion, identity.hash)
+        if deletion is not None and identity.issued_at <= deletion.deleted_at.timestamp():
+            raise account_deleted()
         session.add(DancerProfile(user_id=new_id))
     session.commit()
     return session.scalars(query).one()
@@ -126,6 +144,16 @@ def get_current_user(
     identity: Annotated[Identity, Depends(get_identity)], session: SessionDep
 ) -> User:
     return find_or_create_user(session, identity)
+
+
+def own_profile(session: Session, user_id: uuid.UUID, *, lock: bool = False) -> DancerProfile:
+    """The current profile. It can be gone if the account was deleted a moment ago."""
+    profile = session.get(
+        DancerProfile, user_id, populate_existing=True, with_for_update=lock or None
+    )
+    if profile is None:
+        raise account_deleted()
+    return profile
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

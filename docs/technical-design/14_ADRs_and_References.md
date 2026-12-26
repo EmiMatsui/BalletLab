@@ -60,6 +60,8 @@
 
 **ADR-29: One request saves a browser result.** The specification creates an empty run first and then fills it in. That suits work that takes time. The browser already has the result, so two steps would only add a state in which the result is missing. Cost: server analysis will need its own request.
 
+**ADR-30: Remember a deleted account briefly, as a hash.** Accounts are created on the first signed-in request (ADR-9), and a token stays valid until it expires. A page left open in another tab would therefore create the account again, seconds after the dancer was told that it is gone. The app compares the token's time of issue with the time of deletion. It looks only when no account is found, so normal requests are not slower. Cost: a trace of the deletion remains for at least 8 days. Someone who knows an identity could check whether it was deleted.
+
 ## Open questions
 
 | # | Question | Needed by |
