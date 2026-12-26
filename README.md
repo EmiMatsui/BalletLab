@@ -34,6 +34,10 @@ make -j3 check   # lint, types, tests, build
 make e2e         # browser test against the running app
 ```
 
+## Check the measurements
+
+`make accuracy` compares the app with pliés that you counted and measured by hand. [How to film and compare](docs/accuracy-check.md). It has not been done with real dancers yet.
+
 ## Where things are
 
 | Path | Contents |

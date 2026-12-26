@@ -14,6 +14,7 @@ Read before changing behaviour: `docs/PROJECT_SPECIFICATION.md` (what to build) 
 - No paid services. The app must work without an LLM.
 - `legacy/` is reference only. Do not import it.
 - The v1 videos are not licensed for publication. They may be viewed locally in `local-reference/` (ignored by Git). Never commit, upload, deploy or show them, or images made from them.
+- `accuracy-data/` holds private videos of real people (ignored by Git). Never commit, upload or show its contents, and make no accuracy claim without a report from it.
 - Do not deploy with Render. Railway is planned for v1.0.
 - The interface is in English.
 

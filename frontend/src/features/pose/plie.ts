@@ -109,6 +109,18 @@ export function analysePlie(poses: Poses): PlieAnalysis {
 /** To 5 degrees, because single degrees would suggest more accuracy than there is. */
 export const roundDegrees = (value: number) => `${Math.round(value / 5) * 5}°`;
 
+/**
+ * The total of unknown parts long enough to hide a plié. Shorter ones are only
+ * unclear edges. Not in the Python copy.
+ */
+export function unrecognizedMs({ phases }: PlieAnalysis): number {
+  return phases
+    .filter((phase) => phase.state === "unknown")
+    .map((phase) => phase.endMs - phase.startMs)
+    .filter((ms) => ms >= SETTINGS.minDurationMs)
+    .reduce((sum, ms) => sum + ms, 0);
+}
+
 /** The smoothed knee bend at each moment it could be measured. Not in the Python copy. */
 export function bendCurve(poses: Poses): { ms: number; bend: number }[] {
   const chosen = chooseLegs(poses);

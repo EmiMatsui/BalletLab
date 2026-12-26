@@ -43,6 +43,7 @@ test-results/
 
 # Video never goes into Git: recordings are private or need permission
 /local-reference/
+/accuracy-data/
 *.mp4
 *.mov
 *.webm

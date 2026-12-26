@@ -49,7 +49,7 @@
 | Fixtures shared by Python and the browser | Yes |
 | Store results, with permission | Yes |
 | Technique registry file | No: waits for the second technique |
-| Check on real recordings made with permission | No |
+| Check on real recordings made with permission | No. The [tool and guide](../accuracy-check.md) are ready; the recordings are not |
 
 ## Portfolio evidence
 

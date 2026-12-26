@@ -1,5 +1,6 @@
-.PHONY: up down check backend-check backend-test frontend-check e2e contract fixtures docs dev-token
+.PHONY: up down check backend-check backend-test frontend-check e2e contract fixtures accuracy accuracy-report docs dev-token
 DEV_USER ?= alice
+ACCURACY_DIR ?= $(CURDIR)/accuracy-data
 TEST_DATABASE_URL ?= postgresql+psycopg://ballet:local-dev-only@127.0.0.1:5432/ballet
 export TEST_DATABASE_URL
 
@@ -31,6 +32,14 @@ contract: ## Regenerate the OpenAPI file and the TypeScript types from the API c
 
 fixtures: ## Regenerate the movements that the Python and browser calculations must agree on
 	cd backend && uv run python -m scripts.plie_fixtures > ../shared/test_fixtures/plie.json
+
+accuracy: ## Compare the app with your own counts: docs/accuracy-check.md. Needs `make up`
+	@cd backend && uv run python -m scripts.accuracy check "$(ACCURACY_DIR)"
+	@cd frontend && node scripts/measure-videos.mjs "$(ACCURACY_DIR)"
+	@$(MAKE) --no-print-directory accuracy-report
+
+accuracy-report: ## The same without measuring again, after correcting a sheet
+	@cd backend && uv run python -m scripts.accuracy report "$(ACCURACY_DIR)"
 
 dev-token: ## Print a local sign-in token: make dev-token DEV_USER=alice
 	@cd backend && uv run python scripts/dev_token.py $(DEV_USER)

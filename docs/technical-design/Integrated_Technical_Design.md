@@ -712,7 +712,14 @@ On 2026-12-23, six protections were removed one at a time in a scratch copy: the
 
 Software tests show that the calculation is right. They do not show that the feedback is good ballet advice. These are evaluated separately: pose quality, phases, repetition counts, alignment and feedback. Reports include how often the system declined to answer.
 
-Real recordings need permission. Until then, only synthetic movement is used, and no accuracy claim is made.
+**Ready to use, but not yet used with real dancers:** [`make accuracy`](../accuracy-check.md) compares the app with counts, times and knee bends written down by hand. It measures the videos in Chrome with the app's own code and reports missed and invented pliés, differences in depth and time, and refused videos.
+
+- **Hand counts come first.** The command stops if a video has no count, and shows the app's answers only in the report. Seeing them earlier would influence the count.
+- **Pliés are matched by time.** Comparing totals would let a missed plié and an invented one cancel out.
+- **No pass mark.** A handful of videos cannot support one, so the report gives numbers with the count of videos and dancers behind them.
+- **The videos stay private**, in a folder that Git ignores. The page that measures them can contact only the local app.
+
+It covers finished videos, not the live coach. Real recordings need permission. Until some have been checked, no accuracy claim is made.
 
 # 12. Infrastructure and DevOps
 
@@ -792,7 +799,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Fixtures shared by Python and the browser | Yes |
 | Store results, with permission | Yes |
 | Technique registry file | No: waits for the second technique |
-| Check on real recordings made with permission | No |
+| Check on real recordings made with permission | No. The [tool and guide](../accuracy-check.md) are ready; the recordings are not |
 
 ## Portfolio evidence
 

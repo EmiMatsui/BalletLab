@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { Plie } from "../coach/feedback";
 import { PlieFeedback } from "../coach/PlieFeedback";
-import { type Legs, type PlieAnalysis, type Problem, roundDegrees, SETTINGS } from "./plie";
+import { type Legs, type PlieAnalysis, type Problem, roundDegrees, unrecognizedMs } from "./plie";
 import { Timeline } from "./Timeline";
 
 const PROBLEMS: Record<Problem, string> = {
@@ -37,12 +37,7 @@ export function PlieResults({
       </section>
     );
   }
-  // Long enough to hide a plié. Shorter ones are only unclear edges.
-  const lost = analysis.phases
-    .filter((phase) => phase.state === "unknown")
-    .map((phase) => phase.endMs - phase.startMs)
-    .filter((ms) => ms >= SETTINGS.minDurationMs)
-    .reduce((sum, ms) => sum + ms, 0);
+  const lost = unrecognizedMs(analysis);
   return (
     <>
       <Timeline phases={analysis.phases} onSeek={onSeek} />
