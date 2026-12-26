@@ -605,6 +605,9 @@ test("the accuracy check measures a folder of videos with the app's code", async
 test("deleting the account signs out every tab, and an old token cannot bring it back", async ({ page, context }, info) => {
   // Someone else than in the other tests, who need their accounts.
   const newToken = async () => {
+    // Tokens hold whole seconds. One from the same second as a deletion is refused,
+    // because it could be older.
+    await page.waitForTimeout(1000);
     const command = ["run", "python", "scripts/dev_token.py", `e2e-leaving-${info.project.name}`];
     return (await promisify(execFile)("uv", command, { cwd: "../backend" })).stdout.trim();
   };

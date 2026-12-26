@@ -5,14 +5,14 @@
  * reasoning is explained. Both must give the same answers for the movements in
  * shared/test_fixtures/plie.json. Change them together, then run `make fixtures`.
  */
-import { isClear, MIN_VISIBILITY, type PoseFrame, type Poses } from "./poses";
+import { isClear, MAX_GAP_MS, MIN_VISIBILITY, type PoseFrame, type Poses } from "./poses";
 
 /** Settings for detecting movement. None of them describes a good plié. */
 export const SETTINGS = {
   version: "1",
   minVisibility: MIN_VISIBILITY,
   minCoverage: 0.6,
-  maxGapMs: 250,
+  maxGapMs: MAX_GAP_MS,
   smoothingMs: 100,
   maxStandingBend: 30,
   standingMs: 150,

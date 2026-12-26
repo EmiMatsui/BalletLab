@@ -31,7 +31,7 @@ Validity is explicit because of the worst v1 defect: missing landmarks stored as
 
 1. The dancer presses **Find my pliés**. Nothing runs before that.
 2. MediaPipe Pose Landmarker (full model, version 0.10.35) loads from our own server, about 20 MB. It uses the graphics chip, or the processor if that chip cannot run the model. Both need WebGL; without it, the page says so.
-3. The video plays out of sight, and about 15 frames a second are checked, each with its real time in the video. On a slow device it plays slower, so frames are not missed. It pauses while the tab is hidden.
+3. The video plays out of sight, and about 15 frames a second are checked, each with its real time in the video. On a slow device it plays slower, so frames are not missed. If the browser still leaves out more than 250 ms, the app goes back once and plays that part at half the speed. A gap in the video itself stays, and the page says what could not be recognized. Without a real graphics chip, the model runs on the processor (ADR-31). It pauses while the tab is hidden.
 4. A frame without a person is stored as empty. Points that are hidden or outside the picture are not drawn or counted.
 
 The [model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%203D.pdf) says the model is for one person, no more than 4 metres away, with the head visible. On its test photos the full model placed 91.8% of joints correctly, the lite model 87.0%. Those were not photos of ballet.

@@ -8,8 +8,11 @@ export const POSE_MODEL = "mediapipe-full-0.10.35";
 
 /** Checks about every second frame of a normal video. */
 const MIN_GAP_MS = 60;
-/** The plié calculations need frames closer together than 250 ms. */
+/** The plié calculations do not follow movement across a longer gap. */
+export const MAX_GAP_MS = 250;
+/** Closer than that, to leave room for delays. */
 const WANTED_GAP_MS = 100;
+const SLOWEST = 0.1; // times normal speed
 const WAIT_MS = 15_000;
 
 /** x and y run from 0 to 1 across the picture, and visibility from 0 to 1. */
@@ -82,6 +85,25 @@ function waitForPicture(video: HTMLVideoElement, url: string, signal: AbortSigna
   });
 }
 
+/**
+ * Decides what to do with each frame that is shown: check it, skip it because the
+ * last one was only just before, or go back because the browser left some out. If the
+ * same gap appears again, it is in the video itself or cannot be helped.
+ */
+export function framePicker() {
+  let last = 0;
+  let wentBackTo: number | null = null;
+  return (ms: number): "check" | "skip" | { backTo: number } => {
+    if (ms - last < MIN_GAP_MS) return "skip";
+    if (ms - last > MAX_GAP_MS && wentBackTo !== last) {
+      wentBackTo = last;
+      return { backTo: last };
+    }
+    last = ms;
+    return "check";
+  };
+}
+
 /** Plays the video and hands over each shown frame with its own time in the video. */
 function playThrough(video: HTMLVideoElement, signal: AbortSignal, onFrame: (ms: number) => void) {
   const leaving = new AbortController();
@@ -121,7 +143,8 @@ function playThrough(video: HTMLVideoElement, signal: AbortSignal, onFrame: (ms:
     document.addEventListener("visibilitychange", follow, options);
     signal.addEventListener("abort", () => reject(signal.reason as Error), options);
     leaving.signal.addEventListener("abort", () => window.clearTimeout(timer));
-    video.onended = () => resolve();
+    // Going back at the very end can come just before this event.
+    video.onended = () => (video.ended ? resolve() : follow());
     video.onerror = fail;
     video.requestVideoFrameCallback(next);
     follow();
@@ -161,10 +184,28 @@ async function openLandmarker(video: HTMLVideoElement) {
     };
     // The graphics chip is several times faster, but not every one can run the model.
     // Some fail only at the first check.
+    if (!hasGraphicsChip()) return await open("CPU");
     return await open("GPU").catch(() => open("CPU"));
   } catch {
     throw new PoseError("The body position model could not be loaded. Check your connection.");
   }
+}
+
+/** Programs that imitate a graphics chip, in Chrome, Linux and Windows. */
+const IMITATIONS = /swiftshader|llvmpipe|softpipe|basic render|software/i;
+
+/**
+ * False if the browser only imitates a graphics chip. That works, but it took about
+ * 550 ms per picture where the processor itself took 25. The name is the only sign:
+ * Chrome ignores failIfMajorPerformanceCaveat here.
+ */
+export function hasGraphicsChip() {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return false;
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext(); // browsers allow only a few at a time
+  return !IMITATIONS.test(name);
 }
 
 type Landmarker = Awaited<ReturnType<typeof openLandmarker>>;
@@ -217,17 +258,27 @@ export async function findPoses(
     signal.throwIfAborted();
 
     const look = (ms: number) => lookAt(model, video, ms);
-    const before = performance.now();
     const frames = [{ ...look(1), timestampMs: 0 }];
-    const cost = performance.now() - before;
+    // The middle of a few, because a single one can be slow by accident.
+    const costs = [2, 3, 4, 5, 6].map((ms) => {
+      const before = performance.now();
+      look(ms);
+      return performance.now() - before;
+    });
+    const cost = costs.sort((a, b) => a - b)[2] ?? WANTED_GAP_MS;
     // On a slow device, play slower rather than miss movement.
-    video.playbackRate = Math.min(1, Math.max(0.1, WANTED_GAP_MS / (2 * cost)));
+    video.playbackRate = Math.min(1, Math.max(SLOWEST, WANTED_GAP_MS / (2 * cost)));
 
-    let last = 0;
+    const pick = framePicker();
     await playThrough(video, signal, (ms) => {
       if (ms > (maxSeconds + 1) * 1000) throw tooLong;
-      if (ms - last < MIN_GAP_MS) return;
-      last = ms;
+      const step = pick(ms);
+      if (step === "skip") return;
+      if (step !== "check") {
+        video.playbackRate = Math.max(SLOWEST, video.playbackRate / 2);
+        video.currentTime = step.backTo / 1000;
+        return;
+      }
       frames.push(look(ms));
       onProgress(Math.min(1, ms / 1000 / seconds));
     });

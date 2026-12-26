@@ -4,6 +4,8 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
+  // On GitHub, failures also appear on the summary page of the run.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   // Generous, because developers' computers are often busy with other things.
   timeout: 60_000,
   expect: { timeout: 15_000 },

@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { PlieAnalysis } from "./plie";
 import { PlieResults } from "./PlieResults";
 import { PoseReview } from "./PoseReview";
-import { coverage, findPoses, frameAt, isClear, type Landmark, PoseError, type Poses } from "./poses";
+import { coverage, findPoses, frameAt, framePicker, hasGraphicsChip, isClear, type Landmark, PoseError, type Poses } from "./poses";
 
 vi.mock("./poses", async (original) => ({
   ...(await original<typeof import("./poses")>()),
@@ -59,6 +59,31 @@ test("the positions follow the time of the video", () => {
   expect(frameAt(found, 0.2)).toBe(found.frames[2]);
   expect(frameAt(found, 9)).toBeUndefined(); // too far from anything that was checked
   expect(frameAt(poses(), 0)).toBeUndefined();
+});
+
+test("an imitated graphics chip is not used", () => {
+  const chip = (name: string | null) => {
+    const gl = { RENDERER: 1, getParameter: () => name, getExtension: () => null };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(name ? (gl as never) : null);
+    return hasGraphicsChip();
+  };
+  expect(chip("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), SwiftShader driver)")).toBe(false);
+  expect(chip("llvmpipe (LLVM 17.0.6, 256 bits)")).toBe(false);
+  expect(chip("ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)")).toBe(false);
+  expect(chip(null)).toBe(false);
+  expect(chip("ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)")).toBe(true);
+  expect(chip("Mali-G78")).toBe(true);
+  vi.restoreAllMocks();
+});
+
+test("missed frames are fetched once, and a gap in the video itself is accepted", () => {
+  const pick = framePicker();
+  expect([30, 66, 100, 132].map(pick)).toEqual(["skip", "check", "skip", "check"]);
+  expect(pick(700)).toEqual({ backTo: 132 });
+  // Going back shows the last frame again, and this time the missing ones.
+  expect([132, 330, 580].map(pick)).toEqual(["skip", "check", "check"]);
+  expect(pick(1200)).toEqual({ backTo: 580 });
+  expect([580, 1200, 1300].map(pick)).toEqual(["skip", "check", "check"]); // really missing
 });
 
 test("nothing is analysed until asked, and then the result is drawn", async () => {
