@@ -4,6 +4,7 @@ from app.core.config import Settings
 from app.schemas.capabilities import (
     AnalysisCapabilities,
     Capabilities,
+    CoachCapabilities,
     PracticeMode,
     VideoCapabilities,
 )
@@ -23,9 +24,10 @@ def get_capabilities(request: Request) -> Capabilities:
             max_bytes=settings.max_video_bytes,
             max_seconds=settings.max_video_seconds,
         ),
+        coach=CoachCapabilities(explanations=settings.gemini_api_key is not None),
         practice_modes=[
             PracticeMode(id="technique_lab", name="Technique Lab", available=True),
-            PracticeMode(id="performance_review", name="Performance Review", available=False),
+            PracticeMode(id="performance_review", name="Performance Review", available=True),
             PracticeMode(id="reference_comparison", name="Reference Comparison", available=True),
             PracticeMode(id="progress_review", name="Progress Review", available=True),
         ],

@@ -4,9 +4,9 @@
 
 | Mode | Purpose | First version |
 |---|---|---|
-| Technique Lab | One movement, repeated | v0.2 to v0.4, Plié only |
+| Technique Lab | One movement, repeated | v0.2 to v0.4 for Plié; four more movements in v0.6 |
 | Reference Comparison | Dancer against a reference | v0.6 |
-| Performance Review | A sequence, with unknown sections labelled unknown | v0.6 |
+| Performance Review | A sequence, with unknown sections labelled unknown | v0.6, first version works |
 | Progress Review | Compatible past sessions | v0.7 |
 
 ## First complete journey: Plié

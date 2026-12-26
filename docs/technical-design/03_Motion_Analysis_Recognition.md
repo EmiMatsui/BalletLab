@@ -103,7 +103,7 @@ On 2026-12-24, a drawn figure doing three pliés was filmed in Chrome, its posit
 
 ## Technique registry
 
-Each technique is a versioned YAML file listing views, landmarks, features, phases, thresholds and rules. The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
+The four newer movements are entries in one list in `frontend/src/features/pose/movements.ts`: a number to follow over time, settings, and a test that tells the movement apart from others with the same number. One calculation (`cycles.ts`) finds each departure from rest and return. Plié uses the same calculation. The specification suggests YAML files; code was chosen because the tests that tell movements apart are not just thresholds (ADR-32). The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
 
 ## Alignment
 
@@ -127,10 +127,32 @@ Matching moment by moment also hides part of a real difference in depth, because
 
 The live coach checks about 15 frames a second while recording, and repeats the same plié calculation on everything seen so far, four times a second. One calculation serves both uses. Each frame is finished before the next is taken, so a slow device skips frames instead of queueing them. The count after the recording can differ, because different frames were checked.
 
+## Other movements (implemented, experimental)
+
+| Movement | Number followed | What tells it apart |
+|---|---|---|
+| Relevé | Ankles above toes, as a share of the lower leg | The hips go up, and the toes of both feet stay down |
+| Tendu | Angle of one leg from vertical, below 45° | The other leg does not lean along, and the knee stays below 60° |
+| Grand battement | The same angle, from 45° | The same |
+| Retiré | Height of one foot, as a share of the lower leg | The knee is bent, and the foot is near the other leg |
+
+Both legs must be visible. For tendu, battement and relevé, the bend of the knees is compared with the same dancer standing. A straight leg looks straight from every direction, so an apparent bend is not caused by the camera's position.
+
+Turns, jumps and arabesques are not included. Turning hides the legs, landing cannot be judged at this frame rate, and one camera cannot measure an arabesque from every side.
+
+**Known limits:** a leg that points at the camera looks lower than it is. A dégagé counts as a tendu, and any straight lift from 45° as a battement. MediaPipe can swap left and right, especially from the side.
+
+On 2026-12-25, a drawn figure was checked with the real body position model. Legs drawn at 25° and 80° measured 24° and 78°, and knees drawn with 25° to 30° of bend measured 23° to 27°. All repetitions were found in 11 of 12 series of known movements; relevés drawn very small were not found. This says nothing about real dancers.
+
 ## Recognition
 
+**Implemented for Performance Review.** Every definition is tried on the whole video. If one matches, the part gets its name. If two match the same moment, the part is *not recognized*, both are offered, and the dancer decides. Movement of half a second or more that matches nothing is also *not recognized*, and time without visible legs is shown as such. The dancer can correct every name. A corrected name brings feedback only if the app had measured that movement there.
+
+The plan by milestone:
+
+
 1. The user names the technique (v0.3).
-2. Templates and DTW, with *unknown* and *ambiguous* as valid answers (v0.6).
+2. Rules as above (now). Templates and DTW, with *unknown* and *ambiguous* as valid answers (v0.6).
 3. A learned model, only after enough consented data exists, tested on dancers not used in training.
 
 ## Acceptance for v0.3

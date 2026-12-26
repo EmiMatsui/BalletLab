@@ -46,6 +46,16 @@ The owner comes from the token and is part of each database query, not a check a
 - One result, or all of them, can be deleted. Turning the choice off does not delete earlier ones, and the page says so.
 - Live coaching and comparing two videos send nothing.
 
+### Gemini
+
+- Off unless `BALLET_GEMINI_API_KEY` is set on the server. The browser never receives the key.
+- The key is sent in a header, not in the address. It is kept out of logs, and out of the error shown when a setting is wrong.
+- Google receives only the movement, the leg, counts and rounded differences. It never receives video, body positions, name, account or goal, and unknown fields are refused.
+- The dancer agrees each time and confirms being 18 or older. The API refuses a request without this.
+- Requests ask Google not to store them (`store: false`). On the free tier, Google may still use the content to improve its products, and people may read it.
+- `public_demo` refuses to start with a key. Google's terms (read on 2026-12-25) do not allow free use for people in the European Economic Area, Switzerland or the United Kingdom, or in apps for people under 18.
+- At most 5 requests a minute per person and 100 a day in total. The count is in memory, so a restart resets it.
+
 ### Known gaps
 
 - Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
@@ -53,7 +63,7 @@ The owner comes from the token and is part of each database query, not a check a
 
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
-- There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
+- There is no rate limiting, except for Gemini. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Deleting an account does not delete it at the sign-in provider, because none is connected. This must be added with the provider, or the person could still sign in, to an empty account.
 - The record of a deleted account is removed only when another account is deleted after 8 days. A token valid for longer than that could create an empty account again.
 

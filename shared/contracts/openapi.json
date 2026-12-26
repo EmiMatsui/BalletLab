@@ -432,6 +432,9 @@
           "analysis": {
             "$ref": "#/components/schemas/AnalysisCapabilities"
           },
+          "coach": {
+            "$ref": "#/components/schemas/CoachCapabilities"
+          },
           "practice_modes": {
             "items": {
               "$ref": "#/components/schemas/PracticeMode"
@@ -455,9 +458,23 @@
           "profile",
           "analysis",
           "video",
+          "coach",
           "practice_modes"
         ],
         "title": "Capabilities",
+        "type": "object"
+      },
+      "CoachCapabilities": {
+        "properties": {
+          "explanations": {
+            "title": "Explanations",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "explanations"
+        ],
+        "title": "CoachCapabilities",
         "type": "object"
       },
       "ErrorDetail": {
@@ -498,6 +515,150 @@
           "request_id"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExplanationOut": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "plan": {
+            "items": {
+              "maxLength": 240,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Plan",
+            "type": "array"
+          },
+          "sent": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sent",
+            "type": "array"
+          },
+          "summary": {
+            "maxLength": 700,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "plan",
+          "model",
+          "sent"
+        ],
+        "title": "ExplanationOut",
+        "type": "object"
+      },
+      "ExplanationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "const": true,
+            "title": "Agreed",
+            "type": "boolean"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Facts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "facts",
+          "agreed"
+        ],
+        "title": "ExplanationRequest",
+        "type": "object"
+      },
+      "Fact": {
+        "additionalProperties": false,
+        "description": "One thing the app measured. There is no free text, so nothing private can slip in.",
+        "properties": {
+          "amount": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "multipleOf": 5.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "finding": {
+            "enum": [
+              "keep_height",
+              "same_height",
+              "tempo",
+              "way_back",
+              "sides",
+              "working_knee",
+              "supporting_knee"
+            ],
+            "title": "Finding",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "steady",
+              "focus"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "movement": {
+            "enum": [
+              "plie",
+              "releve",
+              "tendu",
+              "retire",
+              "battement"
+            ],
+            "title": "Movement",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "both",
+              "left",
+              "right"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "degrees",
+              "percent"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "movement",
+          "finding",
+          "kind",
+          "side",
+          "amount",
+          "unit",
+          "count"
+        ],
+        "title": "Fact",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2032,6 +2193,93 @@
         "summary": "Get Capabilities",
         "tags": [
           "capabilities"
+        ]
+      }
+    },
+    "/api/v1/coach/explanations": {
+      "post": {
+        "description": "Ask Google's Gemini to explain measured facts in other words. Nothing is saved.\n\nOnly the facts are sent: no video, body positions, name, account or goal.",
+        "operationId": "explain_api_v1_coach_explanations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplanationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explain",
+        "tags": [
+          "coach"
         ]
       }
     },

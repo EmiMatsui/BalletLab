@@ -11,6 +11,8 @@ flowchart LR
 
 Kept videos live in the Docker volume `video-data`. `docker compose down` keeps them; `docker compose down -v` deletes them and the database.
 
+To use Gemini, put `BALLET_GEMINI_API_KEY` in `.env` and run `make up`. Without it, everything else works.
+
 Lockfiles (`uv.lock`, `package-lock.json`) fix dependency versions. The front-end image is for development only; a production image waits for the hosting decision.
 
 ## CI, written but not yet run on GitHub

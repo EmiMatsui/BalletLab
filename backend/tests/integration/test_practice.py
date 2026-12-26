@@ -152,7 +152,8 @@ def test_simultaneous_starts_create_one_attempt(
 
 
 def plie_session(client: TestClient, **changes: object) -> dict[str, object]:
-    plie = client.get("/api/v1/techniques").json()["items"][0]["id"]
+    techniques = client.get("/api/v1/techniques").json()["items"]
+    plie = next(t["id"] for t in techniques if t["slug"] == "plie")
     return {"mode": "technique_lab", "technique_id": plie, "goal": "Balance", **changes}
 
 

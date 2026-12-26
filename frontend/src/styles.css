@@ -119,3 +119,20 @@ input[type="range"] { padding: 0; max-width: none; accent-color: var(--accent); 
 .wide { overflow-x: auto; }
 summary { min-height: 2.75rem; line-height: 2.75rem; color: var(--accent); cursor: pointer; }
 summary:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+.sequence { position: relative; height: 2.75rem; max-width: 40rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); overflow: hidden; }
+.sequence span { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; overflow: hidden; border-right: 2px solid var(--surface); color: var(--surface); font-weight: 600; cursor: pointer; }
+.sequence .unknown { color: var(--text); }
+.parts { margin: 0 0 2rem; padding: 0; list-style: none; max-width: 40rem; }
+.parts select { max-width: 20rem; margin-bottom: 0; }
+.explain { max-width: 40rem; margin: 1.25rem 0; }
+.explain ol { margin: 0.25rem 0 0.75rem; padding-left: 1.5rem; }
+.explain h4 { margin: 0.75rem 0 0; }
+.explain .choice { margin-top: 1rem; }
+.explain:focus { outline: none; }
+.explain:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.reps td { white-space: nowrap; }
+@media (max-width: 40rem) { .reps th, .reps td { padding-right: 0.5rem; font-size: 0.8125rem; } }
+.parts .actions .inline { margin: 0; }
+.parts label { display: flex; align-items: center; gap: 0.75rem; }
+.parts select { margin: 0; }

@@ -37,6 +37,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `DELETE /api/v1/analysis-runs/{id}` | 204 | 404 |
 | `DELETE /api/v1/analysis-runs` | 204; deletes all of the user's measurements | |
 | `GET /api/v1/progress` | 200; the newest 100 results | |
+| `POST /api/v1/coach/explanations` | 200; asks Gemini, saves nothing | 422, 429, 502 |
 
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 

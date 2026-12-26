@@ -167,6 +167,15 @@ def test_only_finished_plie_attempts_can_have_a_result(client: TestClient, sessi
     end(client, other)
     assert outcome(save(client, other)) == (409, "NOT_MEASURABLE")
 
+    # Tendus are measured in the browser, but the table for results only fits pliés.
+    items = client.get("/api/v1/techniques").json()["items"]
+    tendu = next(t["id"] for t in items if t["slug"] == "tendu")
+    data = {"mode": "technique_lab", "technique_id": tendu}
+    practice = client.post("/api/v1/sessions", headers=ALICE, json=data)
+    attempt = start(client, practice.json()["id"])
+    end(client, attempt)
+    assert outcome(save(client, attempt)) == (409, "NOT_MEASURABLE")
+
 
 def test_results_from_another_version_are_refused(client: TestClient, attempt: str) -> None:
     old = RESULT | {"engine_version": "0"}

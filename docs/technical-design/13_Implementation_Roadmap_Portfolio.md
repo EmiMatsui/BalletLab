@@ -5,9 +5,9 @@
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
 | v0.3 | Plié phases and measurements | In progress: works and can be saved; not checked on real dancers |
-| v0.4 | Evidence-based feedback, live and after practice | Works for plié; not reviewed by a teacher. Delivery history not built |
+| v0.4 | Evidence-based feedback, live and after practice | Works for five movements, live only for plié; not reviewed by a teacher. Delivery history not built |
 | v0.5 | Reliable server analysis | Proposed |
-| v0.6 | References, DTW, performance review | In progress: two videos can be compared. No reference library or performance review |
+| v0.6 | References, DTW, performance review | In progress: two videos can be compared, and a video with several movements reviewed. No reference library |
 | v0.7 | Progress over compatible sessions | Works for plié |
 | v0.8 | Personal recommendations | First version works; no feedback memory |
 | v1.0 | Public release | Proposed |
@@ -49,7 +49,7 @@
 | Show results | Yes |
 | Fixtures shared by Python and the browser | Yes |
 | Store results, with permission | Yes |
-| Technique registry file | No: waits for the second technique |
+| Technique registry file | Yes, as a list in code (ADR-32) |
 | Check on real recordings made with permission | No. The [tool and guide](../accuracy-check.md) are ready; the recordings are not |
 
 ## Portfolio evidence

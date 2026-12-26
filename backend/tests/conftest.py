@@ -140,7 +140,8 @@ def new_session(client: TestClient) -> Callable[[dict[str, str]], str]:
     """Create a Plié session for a user and return its ID."""
 
     def create(headers: dict[str, str]) -> str:
-        plie = client.get("/api/v1/techniques").json()["items"][0]["id"]
+        techniques = client.get("/api/v1/techniques").json()["items"]
+        plie = next(t["id"] for t in techniques if t["slug"] == "plie")
         response = client.post(
             "/api/v1/sessions",
             headers=headers,

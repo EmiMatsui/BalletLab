@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { expect, type Page, test } from "@playwright/test";
-import { drawFigure } from "./figure";
+import { drawFigure, type Other } from "./figure";
 
 // These tests leave their sessions, and one small generated clip per run, with
 // the made-up users e2e-desktop and e2e-phone.
@@ -38,8 +38,10 @@ async function screenshot(page: Page, name: string) {
 /**
  * Films a moving square, or a drawn person, so no real video is needed. The
  * person's knee bends are given as [seconds, degrees], joined by smooth movement.
+ * A third value moves one leg or the heels.
  */
-async function makeClip(page: Page, seconds: number, kneeBends?: [number, number][]) {
+type Step = [number, number, Other?];
+async function makeClip(page: Page, seconds: number, kneeBends?: Step[]) {
   for (let tries = 0; tries < 4; tries++) {
     const clip = await filmClip(page, seconds, kneeBends);
     // A busy computer drops pictures while filming. The app rightly refuses to count
@@ -72,7 +74,7 @@ async function longestHole(page: Page, clip: Buffer) {
   }, clip.toString("base64"));
 }
 
-async function filmClip(page: Page, seconds: number, kneeBends?: [number, number][]) {
+async function filmClip(page: Page, seconds: number, kneeBends?: Step[]) {
   await page.addScriptTag({ content: `window.drawFigure = ${drawFigure.toString()}` });
   const clip = await page.evaluate(async ({ length, bends }) => {
     const size = bends ? { width: 640, height: 480 } : { width: 320, height: 240 };
@@ -92,11 +94,17 @@ async function filmClip(page: Page, seconds: number, kneeBends?: [number, number
       if (bends) {
         const now = (performance.now() - began) / 1000;
         const next = bends.findIndex(([at]) => at > now);
-        const to = bends.at(next) as [number, number]; // -1, after the end, is the last one
+        const to = bends.at(next) as Step; // -1, after the end, is the last one
         const from = bends[next - 1] ?? to;
         const share = to[0] > from[0] ? (now - from[0]) / (to[0] - from[0]) : 1;
-        const bend = from[1] + ((to[1] - from[1]) * (1 - Math.cos(Math.PI * share))) / 2;
-        (window as unknown as { drawFigure: typeof drawFigure }).drawFigure(pen, bend);
+        const mix = (a = 0, b = 0) => a + ((b - a) * (1 - Math.cos(Math.PI * share))) / 2;
+        const [a, b] = [from[2], to[2]];
+        const other = (a ?? b) && {
+          lift: mix(a?.lift, b?.lift),
+          knee: mix(a?.knee ?? from[1], b?.knee ?? to[1]),
+          rise: mix(a?.rise, b?.rise),
+        };
+        (window as unknown as { drawFigure: typeof drawFigure }).drawFigure(pen, mix(from[1], to[1]), other);
         return;
       }
       pen.fillStyle = "white";
@@ -467,6 +475,113 @@ test("two videos are compared in the browser, with timing kept apart from depth"
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
+});
+
+/** Each shape and back, 1.3 seconds each, starting and ending with a stand. */
+function sequence(shapes: [number, Other?][]): { seconds: number; steps: Step[] } {
+  const steps: Step[] = [[0, 0], [0.5, 0]];
+  shapes.forEach(([bend, other], i) => {
+    const start = 0.5 + i * 1.3;
+    steps.push([start + 0.55, bend, other], [start + 1.1, 0], [start + 1.3, 0]);
+  });
+  const seconds = 1 + shapes.length * 1.3;
+  return { seconds, steps: [...steps, [seconds, 0]] };
+}
+const twice = (shape: [number, Other?]) => [shape, shape];
+
+test("a video with several movements is reviewed part by part", async ({ page }) => {
+  test.setTimeout(200_000);
+  const facts: string[] = [];
+  // Neither Gemini nor its key is used in tests. Only this answer is made up.
+  await page.route("**/api/v1/capabilities", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), coach: { explanations: true } } });
+  });
+  await page.route("**/api/v1/coach/explanations", async (route) => {
+    facts.push(route.request().postData() ?? "");
+    await route.fulfill({
+      json: { summary: "A made-up answer.", plan: ["Try 3 more."], model: "fake", sent: ["A fact."] },
+    });
+  });
+  await signIn(page);
+  await page.getByRole("link", { name: "Review", exact: true }).click();
+  const file = page.getByLabel("Choose a video", { exact: true });
+  await expect(file).toBeEnabled();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(request.url());
+  });
+  const { seconds, steps } = sequence([
+    ...twice([60]),
+    [0, { lift: 38 }], [0, { lift: 20 }], [0, { lift: 38 }],
+    ...twice([0, { lift: 60, knee: 80 }]), // an attitude, which the app does not know
+    ...twice([25, { lift: 75, knee: 0 }]),
+    ...twice([0, { rise: 0.25 }]),
+    ...twice([0, { knee: 120 }]),
+  ]);
+  await file.setInputFiles(await makeClip(page, seconds, steps));
+  await page.getByRole("button", { name: "Review this video" }).click();
+  await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible({ timeout: 70_000 });
+  const parts = page.getByRole("list", { name: "Parts of the video" }).getByRole("heading");
+  await expect(parts).toHaveText([
+    "Part 1: 2 pliés", "Part 2: 3 tendus", "Part 3: not recognized",
+    "Part 4: 2 grands battements", "Part 5: 2 relevés", "Part 6: 2 retirés",
+  ]);
+  await expect(page.getByText(/highest tendu was about (15|20)° higher than your lowest/)).toBeVisible();
+  await expect(page.getByText(/In 2 of 2 grands battements, your supporting knee bent about (20|25)° more/)).toBeVisible();
+  await screenshot(page, "review");
+  const width = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(width[0]).toBe(width[1]);
+
+  await page.getByRole("button", { name: "Watch part 4" }).click();
+  await expect
+    .poll(() => page.getByLabel("Your video").evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(9);
+  expect(sent).toEqual([]);
+
+  await page.getByRole("button", { name: "Explain this with Gemini" }).click();
+  await screenshot(page, "agree");
+  await expect(page.getByRole("button", { name: "Send to Gemini" })).toBeDisabled();
+  expect(sent).toEqual([]);
+  await page.getByLabel(/I am 18 or older/).check();
+  await page.getByRole("button", { name: "Send to Gemini" }).click();
+  await expect(page.getByText("A made-up answer.")).toBeVisible();
+  await screenshot(page, "gemini");
+  expect(sent).toHaveLength(1);
+  // The real server would accept exactly this. Without a key, it stops after checking it.
+  await page.unroute("**/api/v1/coach/explanations");
+  const real = await page.request.post("/api/v1/coach/explanations", {
+    headers: headersFor(),
+    data: JSON.parse(facts[0] ?? "{}") as object,
+  });
+  expect(real.status()).not.toBe(422);
+
+  await page.getByLabel("Part 2 was").selectOption("Something else");
+  await expect(page.getByRole("region", { name: "3 tendus found" })).toHaveCount(0);
+});
+
+test("tendus can be practised, with feedback but without saving", async ({ page }) => {
+  test.setTimeout(120_000);
+  await setKeepVideos(page, false);
+  await signIn(page);
+  await page.getByLabel("Which movement?").selectOption("Tendu");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Practice a tendu");
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  await screenshot(page, "tendu-setup");
+  const { seconds, steps } = sequence([...twice([0, { lift: 25, knee: 30 }]), [0, { lift: 25, knee: 30 }]]);
+  await file.setInputFiles(await makeClip(page, seconds, steps));
+  await page.getByRole("button", { name: "Find my tendus" }).click();
+  await expect(page.getByRole("heading", { name: "3 tendus found" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/In 3 of 3 tendus, the knee of your lifted leg bent about (20|25|30)° more/)).toBeVisible();
+  await screenshot(page, "tendu");
+  const width = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(width[0]).toBe(width[1]);
+  await page.getByRole("button", { name: "Finish practice" }).click();
+  await page.getByRole("link", { name: "See past sessions" }).click();
+  await expect(
+    page.getByRole("list", { name: /Sessions/ }).getByRole("listitem").first(),
+  ).toContainText("Tendu");
 });
 
 test("a browser without WebGL is told why no body positions are found", async ({ page }) => {

@@ -154,6 +154,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coach/explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain
+         * @description Ask Google's Gemini to explain measured facts in other words. Nothing is saved.
+         *
+         *     Only the facts are sent: no video, body positions, name, account or goal.
+         */
+        post: operations["explain_api_v1_coach_explanations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/progress": {
         parameters: {
             query?: never;
@@ -538,6 +560,7 @@ export interface components {
         /** Capabilities */
         Capabilities: {
             analysis: components["schemas"]["AnalysisCapabilities"];
+            coach: components["schemas"]["CoachCapabilities"];
             /** Practice Modes */
             practice_modes: components["schemas"]["PracticeMode"][];
             /**
@@ -546,6 +569,11 @@ export interface components {
              */
             profile: "full_local" | "public_demo";
             video: components["schemas"]["VideoCapabilities"];
+        };
+        /** CoachCapabilities */
+        CoachCapabilities: {
+            /** Explanations */
+            explanations: boolean;
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -561,6 +589,62 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
             /** Request Id */
             request_id: string;
+        };
+        /** ExplanationOut */
+        ExplanationOut: {
+            /** Model */
+            model: string;
+            /** Plan */
+            plan: string[];
+            /** Sent */
+            sent: string[];
+            /** Summary */
+            summary: string;
+        };
+        /** ExplanationRequest */
+        ExplanationRequest: {
+            /**
+             * Agreed
+             * @constant
+             */
+            agreed: true;
+            /** Facts */
+            facts: components["schemas"]["Fact"][];
+        };
+        /**
+         * Fact
+         * @description One thing the app measured. There is no free text, so nothing private can slip in.
+         */
+        Fact: {
+            /** Amount */
+            amount: number;
+            /** Count */
+            count: number;
+            /**
+             * Finding
+             * @enum {string}
+             */
+            finding: "keep_height" | "same_height" | "tempo" | "way_back" | "sides" | "working_knee" | "supporting_knee";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "steady" | "focus";
+            /**
+             * Movement
+             * @enum {string}
+             */
+            movement: "plie" | "releve" | "tendu" | "retire" | "battement";
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "both" | "left" | "right";
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "degrees" | "percent";
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1440,6 +1524,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
+    explain_api_v1_coach_explanations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplanationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplanationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

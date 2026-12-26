@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import pytest
 from alembic import command
@@ -8,7 +9,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from motion_engine.plie import PlieSettings
-from tests.conftest import app_for
+from tests.conftest import app_for, sign_in
 
 pytestmark = pytest.mark.integration
 
@@ -35,13 +36,36 @@ def test_migrations_reverse_and_match_the_models(
     command.upgrade(alembic_config, "head")
 
 
-def test_plie_is_listed_as_experimental_and_can_be_fetched(client: TestClient) -> None:
+def test_measurable_techniques_are_listed_as_experimental(client: TestClient) -> None:
     items = client.get("/api/v1/techniques").json()["items"]
-    assert [(t["slug"], t["name"], t["status"]) for t in items] == [
-        ("plie", "Plié", "experimental")
+    assert sorted((t["slug"], t["name"], t["status"]) for t in items) == [
+        ("battement", "Grand battement", "experimental"),
+        ("plie", "Plié", "experimental"),
+        ("releve", "Relevé", "experimental"),
+        ("retire", "Retiré", "experimental"),
+        ("tendu", "Tendu", "experimental"),
     ]
-    assert items[0]["config_version"] == PlieSettings().version
+    versions = {t["slug"]: t["config_version"] for t in items}
+    assert versions["plie"] == PlieSettings().version
     assert client.get(f"/api/v1/techniques/{items[0]['id']}").json() == items[0]
+
+
+def test_undoing_the_new_techniques_keeps_the_practice_with_them(
+    client: TestClient, alembic_config: Config
+) -> None:
+    def tendu() -> dict[str, Any]:
+        items: list[dict[str, Any]] = client.get("/api/v1/techniques").json()["items"]
+        return next(t for t in items if t["slug"] == "tendu")
+
+    before = tendu()
+    data = {"mode": "technique_lab", "technique_id": before["id"]}
+    session = client.post("/api/v1/sessions", headers=sign_in("alice"), json=data).json()["id"]
+    command.downgrade(alembic_config, "0007")
+    assert tendu() == before | {"status": "planned", "config_version": None}
+    command.upgrade(alembic_config, "head")
+    assert tendu() == before
+    kept = client.get(f"/api/v1/sessions/{session}", headers=sign_in("alice")).json()
+    assert kept["technique_id"] == before["id"]
 
 
 def test_unknown_technique_is_404(client: TestClient) -> None:
@@ -54,8 +78,8 @@ def test_unknown_technique_is_404(client: TestClient) -> None:
     ("values", "constraint"),
     [
         ("'plie', 'Duplicate', 'planned', NULL", "uq_techniques_slug"),
-        ("'tendu', 'Tendu', 'finished', '1'", "ck_techniques_status"),
-        ("'tendu', 'Tendu', 'validated', NULL", "ck_techniques_config_required"),
+        ("'other', 'Other', 'finished', '1'", "ck_techniques_status"),
+        ("'other', 'Other', 'validated', NULL", "ck_techniques_config_required"),
     ],
 )
 def test_database_rejects_invalid_techniques(

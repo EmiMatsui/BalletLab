@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
 import fixtures from "../../../../shared/test_fixtures/plie.json";
 import { findPoses, type Landmark, type Poses } from "../pose/poses";
+import { film, lift, repeat } from "../pose/testBody";
 import { openVideoFile, VideoFileError } from "./videoFile";
 import { COUNTDOWN_S, MAX_RECORDING_S, PracticePage } from "./PracticePage";
 
@@ -91,6 +92,7 @@ beforeEach(() => {
     sendVideo: vi.fn().mockResolvedValue({}),
     saveAnalysis: vi.fn().mockResolvedValue({}),
     deleteAnalysis: vi.fn(),
+    explain: vi.fn(),
     getProgress: vi.fn(),
     deleteAllAnalyses: vi.fn(),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
@@ -102,7 +104,13 @@ beforeEach(() => {
     vi.fn((path: string) =>
       Promise.resolve(
         Response.json(
-          path.endsWith("/capabilities") ? { video } : { items: [{ id: "plie-id", slug: "plie" }] },
+          path.endsWith("/capabilities") ? { video, coach: { explanations: false } } : {
+                items: [
+                  { id: "battement-id", slug: "battement" },
+                  { id: "plie-id", slug: "plie" },
+                  { id: "tendu-id", slug: "tendu" },
+                ],
+              },
         ),
       ),
     ),
@@ -625,4 +633,48 @@ test("a new suggestion fills in the goal, but never interrupts a recording", asy
   expect(revokeObjectURL).not.toHaveBeenCalled();
   await click("Another attempt");
   expect(screen.getByLabelText(/work on/)).toHaveValue("Make every plié the same depth");
+});
+
+test("another movement is measured, but not saved or coached live", async () => {
+  api.getProfile.mockResolvedValue({ keep_raw_video: false, keep_derived_data: true, goals: [] });
+  vi.mocked(findPoses).mockResolvedValue(film(repeat([lift(38), lift(20), lift(38)])));
+  open();
+  await advance(0);
+  fireEvent.click(screen.getByLabelText(/Coach me while I record/));
+  fireEvent.change(screen.getByLabelText("Which movement?"), { target: { value: "tendu" } });
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Practice a tendu");
+  expect(screen.queryByLabelText(/Coach me while I record/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Save my plié measurements/)).not.toBeInTheDocument();
+  await click("Turn on camera");
+  await record(); // does not wait for the coach, which is off
+  await click("Stop");
+  expect(api.createSession.mock.calls[0]?.[0]).toMatchObject({ technique_id: "tendu-id" });
+  await click("Find my tendus");
+  expect(screen.getByRole("heading", { name: "3 tendus found" })).toBeVisible();
+  expect(screen.getByText(/your highest tendu was about 20° higher/)).toBeVisible();
+  expect(screen.getByText("Your measurements are not saved.")).toBeVisible();
+  expect(api.saveAnalysis).not.toHaveBeenCalled();
+});
+
+test("the movement cannot change during a practice", async () => {
+  open();
+  await advance(0);
+  await choose();
+  await click("Another attempt");
+  expect(screen.getByLabelText("Which movement?")).toBeDisabled();
+});
+
+test("hidden legs give no feedback for any movement", async () => {
+  const poses = film(repeat([lift(38), lift(20), lift(38)]));
+  poses.frames.forEach(({ landmarks }, n) => {
+    if (landmarks?.[28] && n % 2) landmarks[28].visibility = 0;
+  });
+  vi.mocked(findPoses).mockResolvedValue(poses);
+  open();
+  await advance(0);
+  fireEvent.change(screen.getByLabelText("Which movement?"), { target: { value: "tendu" } });
+  await choose();
+  await click("Find my tendus");
+  expect(screen.getByText(/nothing was measured/)).toBeVisible();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });

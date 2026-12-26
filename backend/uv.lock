@@ -116,6 +116,7 @@ dependencies = [
     { name = "alembic" },
     { name = "av" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
     { name = "pyjwt", extra = ["crypto"] },
@@ -125,7 +126,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx2" },
     { name = "mypy" },
     { name = "numpy" },
     { name = "pytest" },
@@ -137,6 +137,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "av", specifier = ">=14" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx2", specifier = ">=2.18" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
@@ -146,7 +147,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx2" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pytest", specifier = ">=8.3" },

@@ -49,6 +49,8 @@ export interface Observation {
   kind: "steady" | "focus";
   /** From 0, just worth mentioning, to 1. */
   severity: number;
+  /** The measured difference, in the unit of its rule. */
+  value: number;
   /** What was seen, with its numbers. */
   text: string;
   /** Something to try. Only for a focus. */
@@ -191,6 +193,7 @@ export function observe(plies: Plie[]): Observation[] {
           focus,
           kind: "focus",
           severity: Math.min(1, (value - mention) / (severe - mention)),
+          value,
           text: words[focus].focus,
           suggestion: FOCUS_TEXT[focus].suggestion,
           examples,
@@ -200,7 +203,7 @@ export function observe(plies: Plie[]): Observation[] {
     // Getting deeper is a change too, so it is not praised as keeping the depth.
     if (Math.abs(value) > steady) return [];
     return [
-      { focus, kind: "steady", severity: 0, text: words[focus].steady, suggestion: "", examples },
+      { focus, kind: "steady", severity: 0, value, text: words[focus].steady, suggestion: "", examples },
     ];
   });
   // Losing depth also makes the depths differ. Saying both would count one thing twice.

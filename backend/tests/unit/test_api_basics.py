@@ -30,10 +30,11 @@ def test_capabilities_do_not_advertise_unbuilt_features(offline_client: TestClie
     assert body["profile"] == "full_local"
     assert body["analysis"] == {"browser": True, "server": False}
     assert body["video"]["storage"] is False
+    assert body["coach"] == {"explanations": False}
     available = {mode["id"]: mode["available"] for mode in body["practice_modes"]}
     assert available == {
         "technique_lab": True,
-        "performance_review": False,
+        "performance_review": True,
         "reference_comparison": True,
         "progress_review": True,
     }

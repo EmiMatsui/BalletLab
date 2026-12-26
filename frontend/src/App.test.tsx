@@ -38,7 +38,7 @@ test("a malformed session address falls back to home", () => {
 });
 
 test("the menu link to the page you are on does not start it again", async () => {
-  const answer = { items: [], goals: [], video: { max_bytes: 1, max_seconds: 60 } };
+  const answer = { items: [], goals: [], video: { max_bytes: 1, max_seconds: 60 }, coach: { explanations: false } };
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json(answer))));
   render(<App />);
   go("#/practice?focus=tempo");

@@ -10,13 +10,14 @@ import {
 
 const MODE_LINKS: Partial<Record<PracticeMode["id"], string>> = {
   technique_lab: "#/practice",
+  performance_review: "#/review",
   reference_comparison: "#/compare",
   progress_review: "#/progress",
 };
 
 const MODE_DESCRIPTIONS: Record<PracticeMode["id"], string> = {
-  technique_lab: "Practice one movement at a time, starting with plié.",
-  performance_review: "Look back over a sequence, moment by moment.",
+  technique_lab: "Practice one movement at a time: plié, relevé, tendu, retiré or grand battement.",
+  performance_review: "Look back over a video with several movements, part by part.",
   reference_comparison: "See how your movement differs from a reference.",
   progress_review: "Follow your own practice over time.",
 };
@@ -85,8 +86,8 @@ export function HomePage() {
           <section aria-labelledby="record">
             <h2 id="record">Record a practice</h2>
             <p>
-              Film your pliés. The coach counts and measures them on your device, tells you what was
-              steady and what varied, and suggests one thing to try next.
+              Film one movement a few times. The coach counts and measures it on your device, tells
+              you what was steady and what varied, and suggests one thing to try next.
             </p>
             <a className="button" href="#/practice">
               Open the camera screen

@@ -11,7 +11,7 @@ Read before changing behaviour: `docs/PROJECT_SPECIFICATION.md` (what to build) 
 - A difference from a reference is not automatically a mistake. No diagnosis, no unsupported ballet claims.
 - `/api/v1/capabilities` and technique `status` must tell the truth. Set them only when the feature works.
 - Add tables, services and folders only when a feature uses them.
-- No paid services. The app must work without an LLM.
+- No paid services. The app must work without an LLM. Gemini is optional, gets only findings from the fixed list in `schemas/coach.py`, never video or body positions, and only after the dancer agrees.
 - `legacy/` is reference only. Do not import it.
 - The v1 videos are not licensed for publication. They may be viewed locally in `local-reference/` (ignored by Git). Never commit, upload, deploy or show them, or images made from them.
 - `accuracy-data/` holds private videos of real people (ignored by Git). Never commit, upload or show its contents, and make no accuracy claim without a report from it.

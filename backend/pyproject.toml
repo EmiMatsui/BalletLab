@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.14",
     "av>=14",
     "fastapi>=0.115",
+    "httpx2>=2.18",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
     "pyjwt[crypto]>=2.10",
@@ -16,7 +17,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx2",
     "mypy>=1.13",
     "numpy>=2.5.5",
     "pytest>=8.3",

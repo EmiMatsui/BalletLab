@@ -64,6 +64,8 @@ export type Video = Schemas["AssetOut"];
 export type SavedAnalysis = Schemas["AnalysisOut"];
 export type ProgressItem = Schemas["ProgressItem"];
 export type AnalysisResult = Schemas["AnalysisCreate"];
+export type Fact = Schemas["Fact"];
+export type Explanation = Schemas["ExplanationOut"];
 export type Profile = Schemas["ProfileOut"];
 export type ProfileUpdate = Schemas["ProfileUpdate"];
 
@@ -139,6 +141,14 @@ export function createUserApi(token: string) {
         signal,
         headers: { ...authorization, "Content-Type": "application/json" },
         body: JSON.stringify(result),
+      }),
+    /** Sends facts to Google. Call it only after the dancer agreed to exactly these. */
+    explain: (facts: Fact[], signal: AbortSignal) =>
+      request<Explanation>("/api/v1/coach/explanations", {
+        method: "POST",
+        signal,
+        headers: { ...authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({ facts, agreed: true }),
       }),
     getProgress: () => send<Schemas["Progress"]>("GET", "/progress"),
     deleteAllAnalyses: () => send<undefined>("DELETE", "/analysis-runs"),

@@ -16,7 +16,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring, feedback, live coaching, comparing two videos, progress and advice, for plié only. Real sign-in, server analysis, a reference library, recognition of other movements and public deployment are **proposed** and not built.
+v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring and feedback for plié, relevé, tendu, retiré and grand battement, and Performance Review for a video with several of them. Live coaching, comparing two videos, saved results, progress and advice are for plié only. Gemini can explain results if the server has a key; it has been tried only a few times, with made-up results. Real sign-in, server analysis, a reference library, recognition of other steps and public deployment are **proposed** and not built.
 
 The measurements have been checked only on synthetic movement and drawings. There are no **measured** API performance results yet.
 

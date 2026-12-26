@@ -64,6 +64,14 @@
 
 **ADR-31: Without a real graphics chip, use the processor.** Browsers imitate a missing chip in software, and the model then runs, but slowly. In a Linux container with 4 processors, checking a 4-second video took 58 seconds with the imitation and 7 without. The app recognizes the common imitations by name, because Chrome does not refuse them when asked to. Cost: a new imitation has to be added to the list, and until then the analysis is slow there, but not wrong.
 
+**ADR-32: New movements share one calculation, in the browser only.** Each is an entry with a number to follow and a test that tells it apart. A separate pipeline per movement would repeat the same work, and a YAML file could not express those tests. Unlike plié (ADR-24), there is no Python copy, because nothing on the server would use it. Cost: server analysis would have to add one.
+
+**ADR-33: Two matches mean "not recognized".** The rules give no reliable measure of how sure they are, so choosing the better match would only look certain. The dancer sees both names and decides. Cost: more parts without a name.
+
+**ADR-34: Gemini explains, and never measures.** It receives finished findings, not video or body positions, and its answer is checked before it is shown. Letting it watch the video could cover more steps, but would send private video to Google and give judgements that cannot be checked. Cost: it can say little that the app does not say already.
+
+**ADR-35: Performance Review saves nothing.** The table for results fits only pliés, and a general one should wait until the measurements have been checked on real dancers. Cost: a review is gone when the page is closed.
+
 ## Open questions
 
 | # | Question | Needed by |
@@ -74,6 +82,7 @@
 | 5 | Which test device defines "15 FPS"? | v0.3 |
 | 7 | Does the public demo need accounts, or can it run without storing anything? | v1.0 |
 | 8 | Is the v0.5 reliability work postponed or dropped? | v0.5 |
+| 9 | How useful, and how often refused, are real answers from Gemini? | v0.6 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 
 ## References

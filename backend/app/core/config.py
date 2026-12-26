@@ -3,7 +3,15 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, HttpUrl, PostgresDsn, model_validator
+from pydantic import (
+    Field,
+    HttpUrl,
+    PostgresDsn,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DeploymentProfile = Literal["full_local", "public_demo"]
@@ -12,7 +20,8 @@ DeploymentProfile = Literal["full_local", "public_demo"]
 class Settings(BaseSettings):
     """All variables are prefixed with BALLET_, e.g. BALLET_DATABASE_URL."""
 
-    model_config = SettingsConfigDict(env_prefix="BALLET_")
+    # A wrong setting stops the server with an error, which must not contain the secrets.
+    model_config = SettingsConfigDict(env_prefix="BALLET_", hide_input_in_errors=True)
 
     database_url: PostgresDsn
     profile: DeploymentProfile = "full_local"
@@ -32,6 +41,19 @@ class Settings(BaseSettings):
     auth_jwks_url: HttpUrl | None = None
     auth_jwks_file: Path | None = None
 
+    # Optional. With a key from Google AI Studio, dancers can choose to have their
+    # results explained by Gemini. SecretStr keeps the key out of logs and errors.
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.8-flash", pattern=r"^gemini-[a-z0-9.-]{1,60}$")
+
+    @field_validator("gemini_api_key", "gemini_model", mode="before")
+    @classmethod
+    def empty_is_unset(cls, value: object, info: ValidationInfo) -> object:
+        """Docker Compose passes a missing variable on as an empty one."""
+        if value != "":
+            return value
+        return None if info.field_name == "gemini_api_key" else "gemini-3.8-flash"
+
     @model_validator(mode="after")
     def check_auth(self) -> Self:
         if self.auth_jwks_url and self.auth_jwks_file:
@@ -39,6 +61,9 @@ class Settings(BaseSettings):
         if (self.auth_jwks_url or self.auth_jwks_file) and not self.auth_issuer:
             raise ValueError("auth_issuer is required when token keys are configured")
         if self.profile == "public_demo":
+            if self.gemini_api_key:
+                # Google's free tier is not meant for apps used by the public.
+                raise ValueError("gemini_api_key is for local use only")
             if self.auth_jwks_file:
                 raise ValueError("auth_jwks_file is for local development only")
             if self.auth_jwks_url and self.auth_jwks_url.scheme != "https":

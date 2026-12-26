@@ -27,6 +27,9 @@ services:
       BALLET_AUTH_ISSUER: ballet-lab-local
       BALLET_AUTH_JWKS_FILE: /srv/dev-auth/jwks.json
       BALLET_ASSET_DIR: /srv/videos
+      # Optional, from .env. Empty means that nothing is ever sent to Google.
+      BALLET_GEMINI_API_KEY: ${BALLET_GEMINI_API_KEY:-}
+      BALLET_GEMINI_MODEL: ${BALLET_GEMINI_MODEL:-}
     volumes: ["./backend/migrations:/srv/migrations:ro", "./backend/app:/srv/app:ro"]
     depends_on:
       db: { condition: service_healthy }

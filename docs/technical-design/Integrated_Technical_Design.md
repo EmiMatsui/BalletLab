@@ -18,7 +18,7 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring, feedback, live coaching, comparing two videos, progress and advice, for plié only. Real sign-in, server analysis, a reference library, recognition of other movements and public deployment are **proposed** and not built.
+v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring and feedback for plié, relevé, tendu, retiré and grand battement, and Performance Review for a video with several of them. Live coaching, comparing two videos, saved results, progress and advice are for plié only. Gemini can explain results if the server has a key; it has been tried only a few times, with made-up results. Real sign-in, server analysis, a reference library, recognition of other steps and public deployment are **proposed** and not built.
 
 The measurements have been checked only on synthetic movement and drawings. There are no **measured** API performance results yet.
 
@@ -45,9 +45,9 @@ The measurements have been checked only on synthetic movement and drawings. Ther
 
 | Mode | Purpose | First version |
 |---|---|---|
-| Technique Lab | One movement, repeated | v0.2 to v0.4, Plié only |
+| Technique Lab | One movement, repeated | v0.2 to v0.4 for Plié; four more movements in v0.6 |
 | Reference Comparison | Dancer against a reference | v0.6 |
-| Performance Review | A sequence, with unknown sections labelled unknown | v0.6 |
+| Performance Review | A sequence, with unknown sections labelled unknown | v0.6, first version works |
 | Progress Review | Compatible past sessions | v0.7 |
 
 ## First complete journey: Plié
@@ -251,7 +251,7 @@ On 2026-12-24, a drawn figure doing three pliés was filmed in Chrome, its posit
 
 ## Technique registry
 
-Each technique is a versioned YAML file listing views, landmarks, features, phases, thresholds and rules. The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
+The four newer movements are entries in one list in `frontend/src/features/pose/movements.ts`: a number to follow over time, settings, and a test that tells the movement apart from others with the same number. One calculation (`cycles.ts`) finds each departure from rest and return. Plié uses the same calculation. The specification suggests YAML files; code was chosen because the tests that tell movements apart are not just thresholds (ADR-32). The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
 
 ## Alignment
 
@@ -275,10 +275,32 @@ Matching moment by moment also hides part of a real difference in depth, because
 
 The live coach checks about 15 frames a second while recording, and repeats the same plié calculation on everything seen so far, four times a second. One calculation serves both uses. Each frame is finished before the next is taken, so a slow device skips frames instead of queueing them. The count after the recording can differ, because different frames were checked.
 
+## Other movements (implemented, experimental)
+
+| Movement | Number followed | What tells it apart |
+|---|---|---|
+| Relevé | Ankles above toes, as a share of the lower leg | The hips go up, and the toes of both feet stay down |
+| Tendu | Angle of one leg from vertical, below 45° | The other leg does not lean along, and the knee stays below 60° |
+| Grand battement | The same angle, from 45° | The same |
+| Retiré | Height of one foot, as a share of the lower leg | The knee is bent, and the foot is near the other leg |
+
+Both legs must be visible. For tendu, battement and relevé, the bend of the knees is compared with the same dancer standing. A straight leg looks straight from every direction, so an apparent bend is not caused by the camera's position.
+
+Turns, jumps and arabesques are not included. Turning hides the legs, landing cannot be judged at this frame rate, and one camera cannot measure an arabesque from every side.
+
+**Known limits:** a leg that points at the camera looks lower than it is. A dégagé counts as a tendu, and any straight lift from 45° as a battement. MediaPipe can swap left and right, especially from the side.
+
+On 2026-12-25, a drawn figure was checked with the real body position model. Legs drawn at 25° and 80° measured 24° and 78°, and knees drawn with 25° to 30° of bend measured 23° to 27°. All repetitions were found in 11 of 12 series of known movements; relevés drawn very small were not found. This says nothing about real dancers.
+
 ## Recognition
 
+**Implemented for Performance Review.** Every definition is tried on the whole video. If one matches, the part gets its name. If two match the same moment, the part is *not recognized*, both are offered, and the dancer decides. Movement of half a second or more that matches nothing is also *not recognized*, and time without visible legs is shown as such. The dancer can correct every name. A corrected name brings feedback only if the app had measured that movement there.
+
+The plan by milestone:
+
+
 1. The user names the technique (v0.3).
-2. Templates and DTW, with *unknown* and *ambiguous* as valid answers (v0.6).
+2. Rules as above (now). Templates and DTW, with *unknown* and *ambiguous* as valid answers (v0.6).
 3. A learned model, only after enough consented data exists, tested on dancers not used in training.
 
 ## Acceptance for v0.3
@@ -290,7 +312,7 @@ The live coach checks about 15 frames a second while recording, and repeats the 
 
 # 4. Feedback engine
 
-**Status: implemented for plié**, in `frontend/src/features/coach`. It runs in the browser and is checked on synthetic movement only. No teacher has reviewed the wording or the settings.
+**Status: implemented for plié and four more movements**, in `frontend/src/features/coach`. It runs in the browser and is checked on synthetic movement only. No teacher has reviewed the wording or the settings.
 
 ## After an attempt
 
@@ -312,6 +334,30 @@ These settings decide when a difference is mentioned. They are experimental, and
 Confidence is not in the formula. It is a gate: weak measurements never reach the ranking.
 
 Losing depth also makes the depths differ, so only the first is mentioned. While the video is on the page, each difference has a button that plays the plié it came from. Saved results have no video to play. A goal that cannot be measured, such as "heels down", is admitted instead of ignored.
+
+## Other movements
+
+`movementFeedback.ts` applies the same idea to relevé, tendu, retiré and grand battement. It examines height (evenness, and losing it towards the end), tempo, left against right, and knees that bend more than when standing.
+
+- Evenness needs 3 repetitions with the same leg. Left and right are compared from 3 on each side, and the text says that the camera can cause a difference.
+- A knee is mentioned from 15° more than standing, in at least half of the repetitions and at least twice. The suggestion begins "If your exercise asks for a straight knee", because the app does not know the exercise.
+- Performance Review also names a difference that appears in more than one movement.
+
+There is no live coach, saving or progress for these movements. The page says so.
+
+## Explanations by Gemini (optional)
+
+Gemini can put the results into other words. The feedback above is complete without it, and nothing is offered unless the server has a key.
+
+1. The dancer opens the panel, sees the results, and agrees each time.
+2. The browser sends findings from a fixed list with rounded numbers. There is no free text.
+3. The server writes the sentences that Gemini receives, and asks once.
+4. The answer is refused if it contains measurements that were not sent, body parts the app cannot see, health, scores or blame.
+5. The page labels the answer as written by Gemini, and shows what was sent.
+
+The check in step 4 finds only what it looks for. A wrong statement in harmless words can pass, so the page says that the results count, not the explanation. The automated tests use a fake.
+
+On 2026-12-26, four made-up requests were sent to the real `gemini-3.8-flash`. Three were answered in 2 to 3 seconds and passed the check. The first got no answer within 30 seconds, and the reason is not known. Four requests are too few to say how often this happens, or how often answers are refused. The answers mostly repeated the facts.
 
 ## Live cues
 
@@ -494,6 +540,7 @@ These need a sign-in token, and can also return 401 and 503:
 | `DELETE /api/v1/analysis-runs/{id}` | 204 | 404 |
 | `DELETE /api/v1/analysis-runs` | 204; deletes all of the user's measurements | |
 | `GET /api/v1/progress` | 200; the newest 100 results | |
+| `POST /api/v1/coach/explanations` | 200; asks Gemini, saves nothing | 422, 429, 502 |
 
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
@@ -634,6 +681,16 @@ The owner comes from the token and is part of each database query, not a check a
 - One result, or all of them, can be deleted. Turning the choice off does not delete earlier ones, and the page says so.
 - Live coaching and comparing two videos send nothing.
 
+### Gemini
+
+- Off unless `BALLET_GEMINI_API_KEY` is set on the server. The browser never receives the key.
+- The key is sent in a header, not in the address. It is kept out of logs, and out of the error shown when a setting is wrong.
+- Google receives only the movement, the leg, counts and rounded differences. It never receives video, body positions, name, account or goal, and unknown fields are refused.
+- The dancer agrees each time and confirms being 18 or older. The API refuses a request without this.
+- Requests ask Google not to store them (`store: false`). On the free tier, Google may still use the content to improve its products, and people may read it.
+- `public_demo` refuses to start with a key. Google's terms (read on 2026-12-25) do not allow free use for people in the European Economic Area, Switzerland or the United Kingdom, or in apps for people under 18.
+- At most 5 requests a minute per person and 100 a day in total. The count is in memory, so a restart resets it.
+
 ### Known gaps
 
 - Kept videos are not encrypted by the app, and their metadata is kept too. Phone videos can include the place where they were filmed.
@@ -641,7 +698,7 @@ The owner comes from the token and is part of each database query, not a check a
 
 - No provider is connected, so the web page accepts only local test tokens.
 - If the browser crashes while recording, the attempt stays "in progress" until the dancer finishes that session under Past sessions.
-- There is no rate limiting. Tokens with an unknown key ID can make the API fetch the provider's keys again.
+- There is no rate limiting, except for Gemini. Tokens with an unknown key ID can make the API fetch the provider's keys again.
 - Deleting an account does not delete it at the sign-in provider, because none is connected. This must be added with the provider, or the person could still sign in, to an empty account.
 - The record of a deleted account is removed only when another account is deleted after 8 days. A token valid for longer than that could create an empty account again.
 
@@ -711,7 +768,7 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
 | Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows. Results need permission, repeat safely, never change, and are erased even while one is being saved. Readiness detects a missing schema |
 | Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. The browser's plié calculations give Python's answers for 12 shared movements. Feedback, live cues, advice and alignment on made-up pliés, including the cases where nothing may be said. The live coach on a slow or failing device. Saving waits for permission and for the attempt to end. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. Results are saved only after opting in, appear as progress and can be erased. The live coach counts a drawn dancer in front of a pretend camera. Two videos are compared without sending anything. At desktop and phone width, in Chrome only |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. Results are saved only after opting in, appear as progress and can be erased. The live coach counts a drawn dancer in front of a pretend camera. Two videos are compared without sending anything. A drawn sequence of five movements and one unknown one is divided into the right parts, and nothing is sent to Gemini before agreeing. Tendus with a bent knee are measured. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -732,6 +789,8 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 On 2026-12-23, six protections were removed one at a time in a scratch copy: the three ownership filters, the session lock, the audience check and the first-login conflict handling. The tests failed each time. The same was done for repeated session requests: looking before inserting, ignoring the key, and accepting a changed request each made a test fail. For the plié calculations, 13 parts were changed or removed one at a time. Three were missed at first, so tests were added until each one was caught.
 
 On 2026-12-25, 13 parts of deleting an account were changed or removed one at a time. Two were missed at first: locking the user, without which a video kept in a brand-new session could be left behind, and deleting the same account twice. Both now have a test.
+
+On 2026-12-26, 33 parts of the new movements, Performance Review and the Gemini connection were changed or removed one at a time. Two were missed at first. One was a check that other rules already covered, and it was removed. The other was comparing knees with the dancer's own standing position, which now has a test.
 
 ## Evaluating movement analysis (proposed)
 
@@ -759,6 +818,8 @@ flowchart LR
 
 Kept videos live in the Docker volume `video-data`. `docker compose down` keeps them; `docker compose down -v` deletes them and the database.
 
+To use Gemini, put `BALLET_GEMINI_API_KEY` in `.env` and run `make up`. Without it, everything else works.
+
 Lockfiles (`uv.lock`, `package-lock.json`) fix dependency versions. The front-end image is for development only; a production image waits for the hosting decision.
 
 ## CI, written but not yet run on GitHub
@@ -780,9 +841,9 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
 | v0.3 | Plié phases and measurements | In progress: works and can be saved; not checked on real dancers |
-| v0.4 | Evidence-based feedback, live and after practice | Works for plié; not reviewed by a teacher. Delivery history not built |
+| v0.4 | Evidence-based feedback, live and after practice | Works for five movements, live only for plié; not reviewed by a teacher. Delivery history not built |
 | v0.5 | Reliable server analysis | Proposed |
-| v0.6 | References, DTW, performance review | In progress: two videos can be compared. No reference library or performance review |
+| v0.6 | References, DTW, performance review | In progress: two videos can be compared, and a video with several movements reviewed. No reference library |
 | v0.7 | Progress over compatible sessions | Works for plié |
 | v0.8 | Personal recommendations | First version works; no feedback memory |
 | v1.0 | Public release | Proposed |
@@ -824,7 +885,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Show results | Yes |
 | Fixtures shared by Python and the browser | Yes |
 | Store results, with permission | Yes |
-| Technique registry file | No: waits for the second technique |
+| Technique registry file | Yes, as a list in code (ADR-32) |
 | Check on real recordings made with permission | No. The [tool and guide](../accuracy-check.md) are ready; the recordings are not |
 
 ## Portfolio evidence
@@ -897,6 +958,14 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 **ADR-31: Without a real graphics chip, use the processor.** Browsers imitate a missing chip in software, and the model then runs, but slowly. In a Linux container with 4 processors, checking a 4-second video took 58 seconds with the imitation and 7 without. The app recognizes the common imitations by name, because Chrome does not refuse them when asked to. Cost: a new imitation has to be added to the list, and until then the analysis is slow there, but not wrong.
 
+**ADR-32: New movements share one calculation, in the browser only.** Each is an entry with a number to follow and a test that tells it apart. A separate pipeline per movement would repeat the same work, and a YAML file could not express those tests. Unlike plié (ADR-24), there is no Python copy, because nothing on the server would use it. Cost: server analysis would have to add one.
+
+**ADR-33: Two matches mean "not recognized".** The rules give no reliable measure of how sure they are, so choosing the better match would only look certain. The dancer sees both names and decides. Cost: more parts without a name.
+
+**ADR-34: Gemini explains, and never measures.** It receives finished findings, not video or body positions, and its answer is checked before it is shown. Letting it watch the video could cover more steps, but would send private video to Google and give judgements that cannot be checked. Cost: it can say little that the app does not say already.
+
+**ADR-35: Performance Review saves nothing.** The table for results fits only pliés, and a general one should wait until the measurements have been checked on real dancers. Cost: a review is gone when the page is closed.
+
 ## Open questions
 
 | # | Question | Needed by |
@@ -907,6 +976,7 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 | 5 | Which test device defines "15 FPS"? | v0.3 |
 | 7 | Does the public demo need accounts, or can it run without storing anything? | v1.0 |
 | 8 | Is the v0.5 reliability work postponed or dropped? | v0.5 |
+| 9 | How useful, and how often refused, are real answers from Gemini? | v0.6 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 
 ## References

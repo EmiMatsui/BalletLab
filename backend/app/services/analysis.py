@@ -37,7 +37,7 @@ def save_browser_result(
         .where(PracticeSession.id == attempt.session_id)
     )
     if technique is None or technique.slug != "plie":
-        raise ApiError(409, "NOT_MEASURABLE", "Only plié practice can be measured.")
+        raise ApiError(409, "NOT_MEASURABLE", "Only pliés can be saved so far.")
     if data.engine_version != technique.config_version:
         raise ApiError(
             409, "ENGINE_VERSION_MISMATCH", "Ballet Lab was updated. Reload the page and try again."

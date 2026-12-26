@@ -16,6 +16,11 @@ class VideoCapabilities(BaseModel):
     max_seconds: int
 
 
+class CoachCapabilities(BaseModel):
+    explanations: bool
+    """Whether Gemini can put results into words. Everything else works without it."""
+
+
 class PracticeMode(BaseModel):
     id: Literal["technique_lab", "performance_review", "reference_comparison", "progress_review"]
     name: str
@@ -26,4 +31,5 @@ class Capabilities(BaseModel):
     profile: DeploymentProfile
     analysis: AnalysisCapabilities
     video: VideoCapabilities
+    coach: CoachCapabilities
     practice_modes: list[PracticeMode]

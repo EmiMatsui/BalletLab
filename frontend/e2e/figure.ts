@@ -1,16 +1,30 @@
 /**
  * Draws a made-up person from the front, with turned-out legs and both knees
  * bent by the given number of degrees. No real person's picture is used.
+ * `other` lifts or bends only the leg on the right of the picture, or lifts the heels.
  * It runs inside the page, so it can use nothing from outside itself.
  */
-export function drawFigure(pen: CanvasRenderingContext2D, bend: number) {
+export interface Other {
+  /** Degrees between the lifted leg and straight down. */
+  lift?: number;
+  /** Knee bend of the lifted leg. */
+  knee?: number;
+  /** How far the heels are lifted, as a share of the lower leg. */
+  rise?: number;
+}
+export function drawFigure(
+  pen: CanvasRenderingContext2D,
+  bend: number,
+  { lift = 0, knee: own = bend, rise = 0 }: Other = {},
+) {
   const { width, height } = pen.canvas;
   const unit = height / 10;
   const middle = width / 2;
   const floor = height * 0.93;
   const bone = unit * 1.85;
   const half = (bend * Math.PI) / 360;
-  const hips = floor - unit * 0.25 - 2 * bone * Math.cos(half);
+  const heel = floor - unit * 0.25 - rise * bone;
+  const hips = heel - 2 * bone * Math.cos(half);
   const shoulders = hips - unit * 2.35;
   const face = shoulders - unit * 0.95;
 
@@ -40,10 +54,20 @@ export function drawFigure(pen: CanvasRenderingContext2D, bend: number) {
   pen.fillRect(0, height * 0.9, width, height * 0.1);
   for (const side of [-1, 1]) {
     const x = middle + side * unit * 0.42;
-    const ankle: [number, number] = [x, floor - unit * 0.25];
-    const knee: [number, number] = [x + side * bone * Math.sin(half), hips + bone * Math.cos(half)];
+    const turn = side === 1 ? (lift * Math.PI) / 180 : 0;
+    const part = side === 1 ? (own * Math.PI) / 360 : half;
+    const step = (from: [number, number], angle: number, length: number): [number, number] => [
+      from[0] + side * length * Math.sin(angle),
+      from[1] + length * Math.cos(angle),
+    ];
+    const knee = step([x, hips], turn + part, bone);
+    const ankle = step(knee, turn - part, bone);
+    const lifted = side === 1 && (lift > 0 || own !== bend);
+    const toe: [number, number] = lifted
+      ? step(ankle, turn - part + 0.25, unit * 0.55)
+      : [x + side * unit * (0.55 - rise * 0.6), floor - unit * 0.05];
     limb([[x, hips], knee, ankle], unit * 0.72, unit * 0.34, "#e7b9b5");
-    limb([ankle, [x + side * unit * 0.55, floor - unit * 0.05]], unit * 0.3, unit * 0.2, "#c98f8a");
+    limb([ankle, toe], unit * 0.3, unit * 0.2, "#c98f8a");
   }
   pen.fillStyle = "#2b2f4a";
   pen.beginPath();

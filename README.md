@@ -2,7 +2,7 @@
 
 A web app that helps dancers practise, see what happened in their movement, and choose what to work on next.
 
-**Status: a working plié coach for local use. v0.2, v0.3 and v0.6 are in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié or choose a video, and watch it back. The video leaves your browser only if you choose to keep it, and you can find and delete it later under Past sessions. You can also delete your whole account under Settings. After recording, your browser can find your body positions, count your pliés and measure them, without sending the video anywhere. It then says what was steady, what varied and what to try next. A live coach can count your pliés aloud while you record. You can compare two videos, and, if you choose to save measurements, follow your progress and get a suggested focus. Only plié is supported. The measurements have not been checked on real dancers, and no teacher has reviewed the feedback. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
+**Status: a working plié coach for local use. v0.2, v0.3 and v0.6 are in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié or choose a video, and watch it back. The video leaves your browser only if you choose to keep it, and you can find and delete it later under Past sessions. You can also delete your whole account under Settings. After recording, your browser can find your body positions, count your pliés and measure them, without sending the video anywhere. It then says what was steady, what varied and what to try next. A live coach can count your pliés aloud while you record. You can compare two videos, and, if you choose to save measurements, follow your progress and get a suggested focus. You can also practise relevé, tendu, retiré and grand battement, with feedback after recording, and review a video that contains several of these movements. Live coaching, comparing, saving and progress work only with pliés. If you add a Gemini key, Gemini can explain the results. The measurements have not been checked on real dancers, and no teacher has reviewed the feedback. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
 
 ## Run it
 
@@ -23,6 +23,18 @@ Real sign-in is not connected yet. Print a one-hour token for a made-up user (th
 ```sh
 make dev-token DEV_USER=alice
 ```
+
+## Explanations by Gemini (optional)
+
+Everything works without this. To turn it on, create a key in [Google AI Studio](https://aistudio.google.com/apikey), in a project without billing so that it stays free. Then add this line to a file named `.env` in the project folder, creating the file if it does not exist, and run `make up`:
+
+```sh
+BALLET_GEMINI_API_KEY=your-key
+```
+
+Do not copy all of `.env.example` for this: it also changes the database password, and an existing database keeps its old one.
+
+Only short results are sent, and only after you agree each time. On the free tier, Google may use them and people may read them. Never commit `.env`.
 
 ## Run the checks
 

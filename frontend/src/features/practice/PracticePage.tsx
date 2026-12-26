@@ -3,7 +3,12 @@ import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInPr
 import { describeFocus, type Focus, MIN_PLIES, type Plie } from "../coach/feedback";
 import { LiveCoach } from "../coach/LiveCoach";
 import { canSpeak } from "../coach/speech";
-import type { Legs } from "../pose/plie";
+import { Explain } from "../coach/Explain";
+import { noteMovement, WORDS } from "../coach/movementFeedback";
+import { bothLegs, findMovements, type Movement, MOVEMENTS, plieReps, type Rep } from "../pose/movements";
+import { MovementNotes, MovementResults } from "../pose/MovementResults";
+import { VideoReview } from "../pose/VideoReview";
+import { type Legs, SETTINGS } from "../pose/plie";
 import { PoseReview } from "../pose/PoseReview";
 import { toResult } from "../pose/saved";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
@@ -50,7 +55,11 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
   const [problem, setProblem] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [goal, setGoal] = useState(focus ? describeFocus(focus).goal : "");
-  const [coaching, setCoaching] = useState(false);
+  const [movement, setMovement] = useState<Movement>("plie");
+  const [canExplain, setCanExplain] = useState(false);
+  const [wantsCoach, setCoaching] = useState(false);
+  const isPlie = movement === "plie";
+  const coaching = wantsCoach && isPlie; // the live coach knows only pliés
   const [speaking, setSpeaking] = useState(false);
   const [measured, setMeasured] = useState<
     { attemptId: string; legs: Legs | null; plies: Plie[] }[]
@@ -80,7 +89,7 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
     attemptId: string | null;
     sessionId: string | null;
     /** The session being created. Kept after a failure, when it may exist already. */
-    creating: { key: string; goal: string | null } | null;
+    creating: { key: string; goal: string | null; movement: Movement } | null;
     url: string | null;
     timer: number | undefined;
   }>({
@@ -130,6 +139,7 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
       ([capabilities, profile]) => {
         if (!current) return;
         setLimits(capabilities.video);
+        setCanExplain(capabilities.coach.explanations);
         setGoals(profile.goals);
         setKeep(capabilities.video.storage && profile.keep_raw_video);
         setKeepResults(profile.keep_derived_data);
@@ -212,14 +222,14 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
 
   const startAttempt = async (source: Source) => {
     if (!held.current.sessionId) {
-      const plie = (await getTechniques()).items.find((t) => t.slug === "plie");
+      const technique = (await getTechniques()).items.find((t) => t.slug === movement);
       const wanted = goal.trim() || null;
-      // Trying again repeats the key. A changed goal is a new request, so it needs a new one.
-      if (held.current.creating?.goal !== wanted) {
-        held.current.creating = { key: crypto.randomUUID(), goal: wanted };
+      // Trying again repeats the key. A changed goal or movement is a new request, so it needs a new one.
+      if (held.current.creating?.goal !== wanted || held.current.creating.movement !== movement) {
+        held.current.creating = { key: crypto.randomUUID(), goal: wanted, movement };
       }
       const session = await api.createSession(
-        { mode: "technique_lab", technique_id: plie?.id, goal: wanted },
+        { mode: "technique_lab", technique_id: technique?.id, goal: wanted },
         held.current.creating.key,
       );
       held.current.sessionId = session.id;
@@ -386,14 +396,26 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
   // and only takes over the suggestion, if practice has not started.
   if (focus !== usedFocus) {
     setUsedFocus(focus);
-    if (focus && phase.name === "setup" && !started) setGoal(describeFocus(focus).goal);
+    if (focus && phase.name === "setup" && !started) {
+      setGoal(describeFocus(focus).goal);
+      setMovement("plie"); // suggestions come from saved pliés
+    }
   }
+
+  const explain = (reps: Rep[]) =>
+    canExplain && (
+      <Explain
+        api={api}
+        notes={noteMovement(reps).map((note) => ({ ...note, movement }))}
+        onSignedOut={onSignedOut}
+      />
+    );
 
   const showPreview = ["ready", "countdown", "starting", "recording"].includes(phase.name);
 
   return (
     <main>
-      <h1>Practice a plié</h1>
+      <h1>Practice a {WORDS[movement].name}</h1>
       <p>
         {keep
           ? "Videos you record or choose are sent to the server and kept until you delete them."
@@ -407,6 +429,21 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
 
       {phase.name === "setup" && (
         <section aria-label="Set up">
+          <label>
+            Which movement?
+            <select
+              value={movement}
+              disabled={started}
+              onChange={(event) => setMovement(event.target.value as Movement)}
+            >
+              {MOVEMENTS.map((id) => (
+                <option key={id} value={id}>
+                  {WORDS[id].name.charAt(0).toUpperCase() + WORDS[id].name.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {started && <p className="detail">Finish this practice to choose another movement.</p>}
           <label htmlFor="goal">What do you want to work on? (optional)</label>
           <input
             id="goal"
@@ -438,7 +475,7 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
               </span>
             </label>
           )}
-          {limits && (
+          {limits && isPlie && (
             <label className="choice">
               <input
                 type="checkbox"
@@ -458,21 +495,28 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
           )}
           <h2>Record</h2>
           <p>Place the camera so your whole body, from head to feet, is in the picture.</p>
-          <label className="choice">
-            <input
-              type="checkbox"
-              checked={coaching}
-              onChange={(event) => setCoaching(event.target.checked)}
-            />
-            <span>
-              Coach me while I record
-              <span className="detail">
-                {" "}
-                Counts your pliés and makes short remarks. It runs on this device, and loads about 20
-                MB the first time.
+          {isPlie ? (
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={coaching}
+                onChange={(event) => setCoaching(event.target.checked)}
+              />
+              <span>
+                Coach me while I record
+                <span className="detail">
+                  {" "}
+                  Counts your pliés and makes short remarks. It runs on this device, and loads about
+                  20 MB the first time.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          ) : (
+            <p className="detail">
+              {WORDS[movement].filming} You get feedback after recording. The live coach, saved
+              measurements and progress work only with pliés so far.
+            </p>
+          )}
           {coaching && limits && canSpeak() && (
             <label className="choice">
               <input
@@ -601,7 +645,7 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
       {phase.name === "review" && (
         <section aria-label="Review">
           <h2>Watch it back</h2>
-          <PoseReview
+          {isPlie ? <PoseReview
             key={phase.url}
             url={phase.url}
             maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
@@ -613,21 +657,52 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
               setMeasured((all) => [...all, found]);
             }}
             after={(analysis) => {
-              const result = toResult(analysis);
-              if (!keepResults) return <p className="detail">Your measurements are not saved.</p>;
-              if (!result) return <p className="detail">There was nothing to save.</p>;
-              // The server accepts results only for an attempt it knows has ended.
-              if (phase.save !== "saved") return null;
+              const saved = () => {
+                if (!keepResults) return <p className="detail">Your measurements are not saved.</p>;
+                if (!toResult(analysis)) return <p className="detail">There was nothing to save.</p>;
+                // The server accepts results only for an attempt it knows has ended.
+                if (phase.save !== "saved") return null;
+                return (
+                  <SaveResults
+                    api={api}
+                    attemptId={phase.attemptId}
+                    analysis={analysis}
+                    onBusy={setSavingResults}
+                  />
+                );
+              };
               return (
-                <SaveResults
-                  api={api}
-                  attemptId={phase.attemptId}
-                  analysis={analysis}
-                  onBusy={setSavingResults}
-                />
+                <>
+                  {explain(plieReps(analysis))}
+                  {saved()}
+                </>
               );
             }}
-          />
+          /> : (
+            <VideoReview<Rep[]>
+              key={phase.url}
+              url={phase.url}
+              maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
+              action={`Find my ${WORDS[movement].many}`}
+              explanation={`This finds your body positions and measures your ${WORDS[movement].many}, on your device. The video is not sent anywhere for it. The first time loads about 20 MB.`}
+              failure={`Your ${WORDS[movement].many} could not be measured.`}
+              analyse={(poses) => findMovements(poses, [movement])}
+            >
+              {({ analysis, poses, seek }) =>
+                bothLegs(poses) < SETTINGS.minCoverage ? (
+                  <p>Both legs were not visible for enough of the video, so nothing was measured.</p>
+                ) : (
+                  <>
+                    <MovementResults movement={movement} reps={analysis} onSeek={seek} />
+                    {analysis.length === 0 && <p>{WORDS[movement].filming}</p>}
+                    {explain(analysis)}
+                    <MovementNotes />
+                    <p className="detail">Your measurements are not saved.</p>
+                  </>
+                )
+              }
+            </VideoReview>
+          )}
           {phase.source === "camera" && (
             <p className="detail">
               This is how others see you, so left and right are swapped compared with the preview.
