@@ -14,7 +14,7 @@ function headersFor() {
 async function setKeepVideos(page: Page, keep: boolean) {
   const response = await page.request.patch("/api/v1/users/me/profile", {
     headers: headersFor(),
-    data: { keep_raw_video: keep },
+    data: { keep_raw_video: keep, keep_derived_data: false, spoken_cues: false },
   });
   expect(response.status()).toBe(200);
 }
@@ -37,6 +37,39 @@ async function screenshot(page: Page, name: string) {
  * person's knee bends are given as [seconds, degrees], joined by smooth movement.
  */
 async function makeClip(page: Page, seconds: number, kneeBends?: [number, number][]) {
+  for (let tries = 0; tries < 4; tries++) {
+    const clip = await filmClip(page, seconds, kneeBends);
+    // A busy computer drops pictures while filming. The app rightly refuses to count
+    // across such holes, so film again. The app's own answer is never retried.
+    if (!kneeBends || (await longestHole(page, clip.buffer)) < 200) return clip;
+  }
+  throw new Error("This computer is too busy to film a complete test clip.");
+}
+
+async function longestHole(page: Page, clip: Buffer) {
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: "video/webm" }));
+    const video = Object.assign(document.createElement("video"), { muted: true, src: url });
+    let last = 0;
+    let longest = 0;
+    await new Promise<void>((resolve, reject) => {
+      const next: VideoFrameRequestCallback = (_, { mediaTime }) => {
+        longest = Math.max(longest, mediaTime - last);
+        last = mediaTime;
+        video.requestVideoFrameCallback(next);
+      };
+      video.requestVideoFrameCallback(next);
+      video.onended = () => resolve();
+      video.onerror = () => reject(new Error("The test clip cannot be played."));
+      video.play().catch(reject);
+    });
+    URL.revokeObjectURL(url);
+    return longest * 1000;
+  }, clip.toString("base64"));
+}
+
+async function filmClip(page: Page, seconds: number, kneeBends?: [number, number][]) {
   await page.addScriptTag({ content: `window.drawFigure = ${drawFigure.toString()}` });
   const clip = await page.evaluate(async ({ length, bends }) => {
     const size = bends ? { width: 640, height: 480 } : { width: 320, height: 240 };
@@ -190,6 +223,7 @@ test("a chosen video is sent only after opting in", async ({ page }) => {
 });
 
 test("body positions are found on the device, and nobody is invented", async ({ page }) => {
+  test.setTimeout(120_000);
   await setKeepVideos(page, false);
   const contacted = new Set<string>();
   page.on("request", (request) => {
@@ -240,7 +274,8 @@ test("body positions are found on the device, and nobody is invented", async ({ 
   await expect(page.getByText("Nobody was found in this video.")).toBeVisible({ timeout: 40_000 });
   await expect(page.locator(".stage svg")).toHaveCount(0);
 
-  expect(sent.filter((url) => !url.includes("/sessions/") && !url.includes("/attempts/"))).toEqual([]);
+  const expected = /\/sessions\/[^/]+\/attempts$|\/attempts\/[^/]+$/; // starting and ending attempts
+  expect(sent.filter((url) => !expected.test(url))).toEqual([]);
   expect([...contacted]).toEqual([new URL(page.url()).origin]);
   const blocked = await page.evaluate(() =>
     fetch("https://example.com/").then(() => false, () => true),
@@ -249,6 +284,7 @@ test("body positions are found on the device, and nobody is invented", async ({ 
 });
 
 test("pliés are counted and measured in a filmed drawing", async ({ page }) => {
+  test.setTimeout(120_000);
   await setKeepVideos(page, false);
   await signIn(page);
   const file = page.getByLabel("Choose a video from this device");
@@ -271,6 +307,159 @@ test("pliés are counted and measured in a filmed drawing", async ({ page }) => 
   expect(second[1]).toBeGreaterThan(first[1] ?? NaN);
   expect(second[3]).toBeGreaterThan(first[3] ?? NaN);
   await screenshot(page, "plies");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+});
+
+test("measurements are saved only after opting in, then shown as progress", async ({ page }) => {
+  test.setTimeout(240_000);
+  await setKeepVideos(page, false);
+  await page.request.delete("/api/v1/analysis-runs", { headers: headersFor() });
+  const saved: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/analysis-runs")) saved.push(request.postData() ?? "");
+  });
+  await signIn(page);
+  const file = page.getByLabel("Choose a video from this device");
+  await expect(file).toBeEnabled();
+  // Four pliés, the second much shallower.
+  const clip = await makeClip(page, 9, [
+    [0, 5], [0.8, 5], [1.7, 80], [2.6, 5], [3, 5], [3.7, 45], [4.4, 5], [4.8, 5], [5.7, 80],
+    [6.6, 5], [7, 5], [7.8, 80], [8.6, 5], [9, 5],
+  ]);
+  const find = async () => {
+    await page.getByRole("button", { name: "Find my pliés" }).click();
+    await expect(page.getByRole("heading", { name: "4 pliés found" })).toBeVisible({ timeout: 45_000 });
+  };
+  await file.setInputFiles(clip);
+  await find();
+  await expect(page.getByText("Your measurements are not saved.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Feedback" })).toContainText("Try next: the same depth every time");
+  await screenshot(page, "feedback");
+  await page.getByRole("button", { name: "Watch plié 2: the same depth every time" }).click();
+  await expect
+    .poll(() => page.getByLabel("Your video").evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(2.5);
+  expect(saved).toEqual([]);
+
+  await page.getByRole("button", { name: "Another attempt" }).click();
+  await page.getByLabel(/Save my plié measurements/).click();
+  await expect(page.getByLabel(/Save my plié measurements/)).toBeChecked();
+  await file.setInputFiles(clip);
+  await find();
+  await expect(page.getByText(/Your measurements are saved/)).toBeVisible();
+  await expect(page.getByText("Compared with your last measured attempt:")).toBeVisible();
+  // In development, React runs each effect twice, so the same result may be sent twice.
+  // The server must keep it once, which the Progress page shows below.
+  expect(new Set(saved).size).toBe(1);
+  expect(saved[0]?.length).toBeLessThan(1000); // numbers, not body positions
+  expect(Object.keys(JSON.parse(saved[0] ?? "{}") as object).sort()).toEqual([
+    "engine_version", "legs", "model_version", "repetitions",
+  ]);
+  await page.getByRole("button", { name: "Finish practice" }).click();
+  await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Progress", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "What to work on next: the same depth every time" }),
+  ).toBeVisible();
+  await expect(page.getByText("This is an early guess")).toBeVisible();
+  await expect(page.getByText("1 measured attempt on 1 day.")).toBeVisible();
+  await screenshot(page, "progress");
+  await page.getByRole("list").getByRole("link", { name: /attempt 2/ }).click();
+  await expect(page.getByRole("heading", { name: "4 pliés found" })).toBeVisible();
+  await screenshot(page, "saved");
+
+  await page.getByRole("link", { name: "Progress", exact: true }).click();
+  await page.getByRole("link", { name: "Practice this" }).click();
+  await expect(page.getByLabel("What do you want to work on? (optional)")).toHaveValue("Make every plié the same depth");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Delete all my measurements" }).click();
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(page.getByText("Your measurements were deleted.")).toBeVisible();
+  await page.getByRole("link", { name: "Progress", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Where to start" })).toBeVisible();
+  await setKeepVideos(page, false);
+});
+
+test("the live coach counts a drawn dancer in front of the camera", async ({ page }) => {
+  test.setTimeout(150_000);
+  await setKeepVideos(page, false);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(request.url());
+  });
+  await signIn(page);
+  // The camera shows a drawing that does a plié every 2.4 seconds, and stands in between.
+  await page.addScriptTag({ content: `window.drawFigure = ${drawFigure.toString()}` });
+  await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+    const pen = canvas.getContext("2d");
+    const draw = (window as unknown as { drawFigure: typeof drawFigure }).drawFigure;
+    setInterval(() => {
+      const t = (performance.now() / 1000) % 2.4;
+      if (pen) draw(pen, t < 1.8 ? 5 + 35 * (1 - Math.cos((2 * Math.PI * t) / 1.8)) : 5);
+    }, 40);
+    navigator.mediaDevices.getUserMedia = () => Promise.resolve(canvas.captureStream(25));
+  });
+  await page.getByLabel(/Coach me while I record/).check();
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  await expect(page.getByText("Getting the live coach ready…")).toBeHidden({ timeout: 40_000 });
+  await expect(page.locator(".stage svg")).toBeVisible();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByLabel(/pliés so far/)).toHaveText("3", { timeout: 30_000 });
+  await screenshot(page, "live");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Attempt 1 noted, without its video.")).toBeVisible();
+  await expect(page.locator(".count")).toHaveCount(0);
+  // Recording again with the coach on waits for it, and then counts from the first plié.
+  await page.getByRole("button", { name: "Record again" }).click();
+  await expect(page.getByLabel(/pliés so far/)).toHaveText("2", { timeout: 40_000 });
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Attempt 2 noted, without its video.")).toBeVisible();
+  // Create the session, start and end two attempts, and choose nothing to save.
+  expect(sent).toHaveLength(5);
+  expect(sent.filter((url) => !/\/sessions(\/[^/]+\/attempts)?$|\/attempts\/[^/]+$/.test(url))).toEqual([]);
+  await page.getByRole("button", { name: "Finish practice" }).click();
+  await expect(page.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+});
+
+test("two videos are compared in the browser, with timing kept apart from depth", async ({ page }) => {
+  test.setTimeout(150_000);
+  await signIn(page);
+  await page.getByRole("link", { name: "Compare" }).click();
+  const yours = page.getByLabel("Choose: your video");
+  await expect(yours).toBeEnabled();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(request.url());
+  });
+  await yours.setInputFiles(await makeClip(page, 4, [[0, 5], [1, 5], [2, 60], [3, 5], [4, 5]]));
+  await page
+    .getByLabel("Choose: reference video")
+    .setInputFiles(await makeClip(page, 5, [[0, 5], [1, 5], [2.5, 90], [4, 5], [5, 5]]));
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Side by side" })).toBeVisible({ timeout: 60_000 });
+  const cells = async (row: number) =>
+    (await page.getByRole("table").locator("tbody tr").nth(row).getByRole("cell").allTextContents()).map(parseFloat);
+  const [mine = 0, theirs = 0] = await cells(0);
+  expect(Math.abs(mine - 60)).toBeLessThanOrEqual(10);
+  expect(Math.abs(theirs - 90)).toBeLessThanOrEqual(10);
+  const [quick = 0, slow = 0] = await cells(1);
+  expect(slow).toBeGreaterThan(quick);
+
+  // In the middle of the match, each video shows its own lowest moment.
+  const slider = page.getByLabel("Move through the plié");
+  const middle = Math.round(Number(await slider.getAttribute("max")) / 2);
+  await slider.fill(String(middle));
+  const time = (name: string) =>
+    page.getByLabel(name, { exact: true }).evaluate((v: HTMLVideoElement) => v.currentTime);
+  await expect.poll(async () => Math.abs((await time("Your video")) - 2)).toBeLessThan(0.5);
+  await expect.poll(async () => Math.abs((await time("Reference video")) - 2.5)).toBeLessThan(0.6);
+  await screenshot(page, "compare");
+  expect(sent).toEqual([]);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );

@@ -40,7 +40,7 @@ stateDiagram-v2
   Setup --> Setup: camera blocked, missing or busy (explained)
   Ready --> Countdown
   Countdown --> Ready: cancel
-  Countdown --> Recording: after 5 seconds
+  Countdown --> Recording: after 5 seconds, once the live coach is ready or has given up
   Recording --> Review: stop, 60-second limit or camera unplugged
   Recording --> Ready: discard
   Review --> Countdown: record again
@@ -50,6 +50,8 @@ stateDiagram-v2
 
 Instead of recording, the dancer can choose a video from the device. It goes straight to Review. With "Keep my videos on the server" turned on, Review also sends the video and offers to delete it again.
 
-**Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Settings for features that do not exist yet, such as spoken cues, are not shown.
+**Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Whether to save measurements is a separate choice from keeping videos. The choice of spoken cues is on the Practice page, next to the live coach.
+
+**Implemented, coaching:** feedback after each attempt, a live coach while recording, comparing two videos, and progress with one suggested focus. Documents 4 and 5 describe the rules.
 
 The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.

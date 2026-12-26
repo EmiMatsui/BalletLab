@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/v1/analysis-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete All Analysis Runs
+         * @description Delete every saved measurement of the signed-in user.
+         */
+        delete: operations["delete_all_analysis_runs_api_v1_analysis_runs_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis-runs/{analysis_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Analysis Run */
+        delete: operations["delete_analysis_run_api_v1_analysis_runs__analysis_run_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -59,6 +96,26 @@ export interface paths {
         patch: operations["end_attempt_api_v1_attempts__attempt_id__patch"];
         trace?: never;
     };
+    "/api/v1/attempts/{attempt_id}/analysis-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Browser Result
+         * @description Save what the browser measured. Sending the same result again is safe.
+         */
+        post: operations["save_browser_result_api_v1_attempts__attempt_id__analysis_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attempts/{attempt_id}/assets": {
         parameters: {
             query?: never;
@@ -89,6 +146,23 @@ export interface paths {
          * @description What this deployment can do now. A flag turns true only when the feature works.
          */
         get: operations["get_capabilities_api_v1_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Progress */
+        get: operations["get_progress_api_v1_progress_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -269,6 +343,57 @@ export interface components {
             /** Server */
             server: boolean;
         };
+        /**
+         * AnalysisCreate
+         * @description Measurements only. Unknown fields are refused, so body positions cannot be sent.
+         */
+        AnalysisCreate: {
+            /** Engine Version */
+            engine_version: string;
+            /**
+             * Legs
+             * @enum {string}
+             */
+            legs: "both" | "left" | "right";
+            /** Model Version */
+            model_version: string;
+            /** Repetitions */
+            repetitions: components["schemas"]["RepetitionData"][];
+        };
+        /** AnalysisOut */
+        AnalysisOut: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Engine Version */
+            engine_version: string;
+            /**
+             * Execution Mode
+             * @constant
+             */
+            execution_mode: "browser";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Legs
+             * @enum {string}
+             */
+            legs: "both" | "left" | "right";
+            /** Model Version */
+            model_version: string;
+            /** Repetitions */
+            repetitions: components["schemas"]["RepetitionData"][];
+        };
         /** AssetCreate */
         AssetCreate: {
             /**
@@ -326,6 +451,7 @@ export interface components {
         };
         /** AttemptDetail */
         AttemptDetail: {
+            analysis: components["schemas"]["AnalysisOut"] | null;
             /** Ended At */
             ended_at: string | null;
             /**
@@ -488,6 +614,51 @@ export interface components {
             keep_raw_video?: boolean | null;
             /** Spoken Cues */
             spoken_cues?: boolean | null;
+        };
+        /**
+         * Progress
+         * @description Newest first. Older results than these are left out.
+         */
+        Progress: {
+            /** Items */
+            items: components["schemas"]["ProgressItem"][];
+        };
+        /**
+         * ProgressItem
+         * @description One saved result, with where it can be found again.
+         */
+        ProgressItem: {
+            analysis: components["schemas"]["AnalysisOut"];
+            /** Attempt Ordinal */
+            attempt_ordinal: number;
+            /** Goal */
+            goal: string | null;
+            /**
+             * Practiced At
+             * Format: date-time
+             */
+            practiced_at: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
+        /**
+         * RepetitionData
+         * @description One plié. Times are from the start of the video, and 0 degrees is a straight leg.
+         */
+        RepetitionData: {
+            /** Bottom End Ms */
+            bottom_end_ms: number;
+            /** Bottom Start Ms */
+            bottom_start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Max Bend Deg */
+            max_bend_deg: number;
+            /** Start Ms */
+            start_ms: number;
         };
         /** SessionCreate */
         SessionCreate: {
@@ -653,6 +824,98 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_all_analysis_runs_api_v1_analysis_runs_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_analysis_run_api_v1_analysis_runs__analysis_run_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analysis_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     delete_asset_api_v1_assets__asset_id__delete: {
         parameters: {
             query?: never;
@@ -927,6 +1190,86 @@ export interface operations {
             };
         };
     };
+    save_browser_result_api_v1_attempts__attempt_id__analysis_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_assets_api_v1_attempts__attempt_id__assets_get: {
         parameters: {
             query?: never;
@@ -1090,6 +1433,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
+    get_progress_api_v1_progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

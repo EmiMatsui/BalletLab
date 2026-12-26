@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
-import { type AttemptDetail, getTechniques, isSignInProblem, type UserApi } from "../../services/api";
+import { type AttemptDetail, getTechniques, isSignInProblem, type SavedAnalysis, type UserApi } from "../../services/api";
 import { ConfirmDelete } from "../ConfirmDelete";
 import { LoadStatus } from "../LoadStatus";
 import { describe, useLoad } from "../useLoad";
+import { PlieFeedback } from "../coach/PlieFeedback";
+import { PlieNotes, PlieTable } from "../pose/PlieResults";
+import { fromSaved } from "../pose/saved";
 import { KeptVideo } from "./KeptVideo";
 import { count, formatDate, sessionTitle, STATUSES } from "./labels";
 
@@ -53,7 +56,14 @@ export function SessionPage({ api, sessionId, onSignedOut }: Props) {
     }
   };
 
-  const videos = state.phase === "ready" ? state.data.attempts.filter((a) => a.video).length : 0;
+  const all = state.phase === "ready" ? state.data.attempts : [];
+  const results = all.filter((a) => a.analysis).length;
+  const parts = [
+    "The session",
+    count(all.length, "attempt"),
+    ...(results ? [count(results, "saved result")] : []),
+  ];
+  const last = count(all.filter((a) => a.video).length, "kept video");
 
   return (
     <main>
@@ -96,15 +106,24 @@ export function SessionPage({ api, sessionId, onSignedOut }: Props) {
                       onDeleted={retry}
                     />
                   )}
+                  {attempt.analysis && (
+                    <SavedPlies
+                      api={api}
+                      analysis={attempt.analysis}
+                      goal={state.data.session.goal}
+                      onDeleted={retry}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
+            {results > 0 && <PlieNotes />}
           </section>
           <section aria-labelledby="delete">
             <h2 id="delete">Delete this session</h2>
             <ConfirmDelete
               label="Delete session"
-              warning={`The session, ${count(state.data.attempts.length, "attempt")} and ${count(videos, "kept video")} will be deleted.`}
+              warning={`${parts.join(", ")} and ${last} will be deleted.`}
               onConfirm={async () => {
                 await api.deleteSession(sessionId);
                 window.location.hash = "#/sessions";
@@ -114,5 +133,39 @@ export function SessionPage({ api, sessionId, onSignedOut }: Props) {
         </>
       )}
     </main>
+  );
+}
+
+function SavedPlies({
+  api,
+  analysis,
+  goal,
+  onDeleted,
+}: {
+  api: UserApi;
+  analysis: SavedAnalysis;
+  goal: string | null;
+  onDeleted: () => void;
+}) {
+  const saved = fromSaved(analysis);
+  return (
+    <>
+      <PlieTable heading="h4" {...saved} />
+      <PlieFeedback heading="h4" plies={saved.repetitions} goal={goal} />
+      <p className="detail">
+        Measured in your browser on {formatDate(analysis.created_at)}, with version{" "}
+        {analysis.engine_version} of the plié calculations.
+      </p>
+      <div className="actions">
+        <ConfirmDelete
+          label="Delete measurements"
+          warning="These measurements will be deleted from the server. The attempt stays in your history."
+          onConfirm={async () => {
+            await api.deleteAnalysis(analysis.id);
+            onDeleted();
+          }}
+        />
+      </div>
+    </>
   );
 }

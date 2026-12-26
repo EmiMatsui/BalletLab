@@ -115,7 +115,7 @@ const measured: PlieAnalysis = {
   ],
 };
 const show = (changes: Partial<PlieAnalysis>) =>
-  render(<PlieResults analysis={{ ...measured, ...changes }} />);
+  render(<PlieResults analysis={{ ...measured, ...changes }} goal={null} onSeek={vi.fn()} />);
 
 test("each plié is shown with rounded measurements", () => {
   show({ legs: "left" });
@@ -133,4 +133,15 @@ test("finding no pliés is different from being unable to measure", () => {
   show({ problem: "no_standing_position", repetitions: [] });
   expect(screen.getByRole("heading")).toHaveTextContent("Pliés were not measured");
   expect(screen.getByText(/No standing position/)).toBeVisible();
+});
+
+test("a part that could not be recognized is mentioned if it could hide a plié", () => {
+  const unknown = (endMs: number) => ({
+    phases: [{ state: "unknown" as const, startMs: 1000, endMs }],
+  });
+  const page = show(unknown(2700));
+  expect(screen.getByText(/1.7 s of the video could not be recognized/)).toBeVisible();
+  page.unmount();
+  show(unknown(1400));
+  expect(screen.queryByText(/could not be recognized/)).not.toBeInTheDocument();
 });

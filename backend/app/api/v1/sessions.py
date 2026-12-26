@@ -6,6 +6,7 @@ from fastapi import APIRouter, Header, Query, Request
 from app.core.auth import AUTH_ERRORS, CurrentUser
 from app.core.db import SessionDep
 from app.core.errors import ErrorResponse
+from app.schemas.analysis import AnalysisOut
 from app.schemas.media import AssetOut
 from app.schemas.practice import (
     AttemptCreate,
@@ -85,8 +86,9 @@ def list_attempts(user: CurrentUser, db: SessionDep, session_id: uuid.UUID) -> A
             AttemptDetail(
                 **AttemptOut.model_validate(attempt).model_dump(),
                 video=AssetOut.model_validate(video) if video else None,
+                analysis=AnalysisOut.model_validate(run) if run else None,
             )
-            for attempt, video in rows
+            for attempt, video, run in rows
         ]
     )
 

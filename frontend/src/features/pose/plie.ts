@@ -5,12 +5,12 @@
  * reasoning is explained. Both must give the same answers for the movements in
  * shared/test_fixtures/plie.json. Change them together, then run `make fixtures`.
  */
-import { isClear, type PoseFrame, type Poses } from "./poses";
+import { isClear, MIN_VISIBILITY, type PoseFrame, type Poses } from "./poses";
 
 /** Settings for detecting movement. None of them describes a good plié. */
 export const SETTINGS = {
   version: "1",
-  minVisibility: 0.5,
+  minVisibility: MIN_VISIBILITY,
   minCoverage: 0.6,
   maxGapMs: 250,
   smoothingMs: 100,
@@ -104,6 +104,15 @@ export function analysePlie(poses: Poses): PlieAnalysis {
     phases: fillUnknown(known, frames),
     repetitions,
   };
+}
+
+/** To 5 degrees, because single degrees would suggest more accuracy than there is. */
+export const roundDegrees = (value: number) => `${Math.round(value / 5) * 5}°`;
+
+/** The smoothed knee bend at each moment it could be measured. Not in the Python copy. */
+export function bendCurve(poses: Poses): { ms: number; bend: number }[] {
+  const chosen = chooseLegs(poses);
+  return chosen ? split(chosen.samples).flatMap(smooth) : [];
 }
 
 function last(samples: Samples): Sample {

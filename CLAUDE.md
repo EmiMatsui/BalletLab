@@ -22,6 +22,8 @@ Read before changing behaviour: `docs/PROJECT_SPECIFICATION.md` (what to build) 
 - Backend: Python 3.12, uv, strict mypy, Ruff, synchronous SQLAlchemy. Raise `ApiError` for expected failures.
 - Front end: strict TypeScript. API types are generated; never edit `src/types/api.ts`.
 - Private data: take the user from `CurrentUser` and put the owner in the query. Someone else's resource is a 404. Add new endpoints with IDs to `tests/integration/test_ownership.py`.
+- Coaching rules live in `frontend/src/features/coach` as plain functions. Compare a dancer only with themselves or a chosen reference, never with an ideal.
+- Saved measurements need `keep_derived_data`. Never send body positions.
 - Camera: release the stream, recorder, timers and object URLs on every way out of the page. Never send video to the server without the dancer's choice (`keep_raw_video`), and check it in the API too.
 - Videos: create the row before the file, and delete the file before the row. Generate test videos; never commit one.
 - Schema change: new Alembic migration, with a working downgrade.

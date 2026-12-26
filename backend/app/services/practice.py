@@ -15,11 +15,11 @@ from datetime import UTC, datetime
 
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import ApiError
 from app.core.storage import LocalStorage
-from app.models import Attempt, MediaAsset, PracticeSession, Technique
+from app.models import AnalysisRun, Attempt, MediaAsset, PracticeSession, Technique
 from app.schemas.practice import AttemptCreate, AttemptUpdate, SessionCreate, SessionUpdate
 from app.services.media import delete_session_files
 
@@ -148,18 +148,20 @@ def _attempt_in_progress(db: Session, session_id: uuid.UUID) -> bool:
 
 def list_attempts(
     db: Session, user_id: uuid.UUID, session_id: uuid.UUID
-) -> list[tuple[Attempt, MediaAsset | None]]:
-    """Each attempt with its kept video, if it has one."""
+) -> list[tuple[Attempt, MediaAsset | None, AnalysisRun | None]]:
+    """Each attempt with its kept video and saved result, if it has them."""
     get_session(db, user_id, session_id)
     query = (
-        select(Attempt, MediaAsset)
+        select(Attempt, MediaAsset, AnalysisRun)
         .outerjoin(
             MediaAsset, (MediaAsset.attempt_id == Attempt.id) & (MediaAsset.state == "ready")
         )
+        .outerjoin(AnalysisRun, AnalysisRun.attempt_id == Attempt.id)
         .where(Attempt.session_id == session_id)
         .order_by(Attempt.ordinal)
+        .options(selectinload(AnalysisRun.repetitions))  # one query for all of them
     )
-    return [(attempt, video) for attempt, video in db.execute(query)]
+    return [(attempt, video, run) for attempt, video, run in db.execute(query)]
 
 
 def start_attempt(

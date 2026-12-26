@@ -3,8 +3,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
 import { SettingsPage } from "./SettingsPage";
 
-const profile = { experience_level: null, goals: ["Balance"], keep_raw_video: false };
+const profile = { experience_level: null, goals: ["Balance"], keep_raw_video: false, keep_derived_data: false };
 const updateProfile = vi.fn();
+const deleteAllAnalyses = vi.fn().mockResolvedValue(undefined);
 let storage: boolean;
 
 beforeEach(() => {
@@ -19,7 +20,7 @@ beforeEach(() => {
 });
 
 const open = async () => {
-  const api = { getProfile: () => Promise.resolve(profile), updateProfile };
+  const api = { getProfile: () => Promise.resolve(profile), updateProfile, deleteAllAnalyses };
   render(<SettingsPage api={api as unknown as UserApi} onSignedOut={vi.fn()} />);
   await screen.findByRole("button", { name: "Save settings" });
 };
@@ -43,9 +44,22 @@ test("changes are sent only on saving, and confirmed", async () => {
     experience_level: "beginner",
     goals: ["Turnout", "Heels down"],
     keep_raw_video: true,
+    keep_derived_data: false, // a separate choice
   });
   type("x");
   expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+});
+
+test("saving measurements is off until chosen, and separate from videos", async () => {
+  await open();
+  const choice = screen.getByLabelText(/Save my plié measurements/);
+  expect(choice).not.toBeChecked();
+  fireEvent.click(choice);
+  save();
+  await screen.findByText("Settings saved.");
+  expect(updateProfile).toHaveBeenCalledWith(
+    expect.objectContaining({ keep_raw_video: false, keep_derived_data: true }),
+  );
 });
 
 test("a goal is not added twice, or while Japanese text is being confirmed", async () => {
@@ -74,4 +88,14 @@ test("a server that cannot keep videos does not offer to", async () => {
   save();
   await screen.findByText("Settings saved.");
   expect(updateProfile.mock.calls[0]?.[0]).not.toHaveProperty("keep_raw_video");
+});
+
+test("deleting every measurement asks first and does not save the form", async () => {
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Delete all my measurements" }));
+  expect(deleteAllAnalyses).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+  expect(await screen.findByText("Your measurements were deleted.")).toBeVisible();
+  expect(deleteAllAnalyses).toHaveBeenCalledTimes(1);
+  expect(updateProfile).not.toHaveBeenCalled();
 });

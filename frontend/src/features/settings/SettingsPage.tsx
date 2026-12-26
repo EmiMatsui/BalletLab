@@ -6,6 +6,7 @@ import {
   type ProfileUpdate,
   type UserApi,
 } from "../../services/api";
+import { ConfirmDelete } from "../ConfirmDelete";
 import { LoadStatus } from "../LoadStatus";
 import { describe, useLoad } from "../useLoad";
 
@@ -27,12 +28,33 @@ export function SettingsPage({ api, onSignedOut }: Props) {
     return { profile, canKeep: capabilities.video.storage };
   }, [api]);
   const { state, retry } = useLoad(load, onSignedOut);
+  const [erased, setErased] = useState(false);
 
   return (
     <main>
       <h1>Settings</h1>
       <LoadStatus state={state} retry={retry} />
-      {state.phase === "ready" && <SettingsForm api={api} onSignedOut={onSignedOut} {...state.data} />}
+      {state.phase === "ready" && (
+        <>
+          <SettingsForm api={api} onSignedOut={onSignedOut} {...state.data} />
+          <section aria-labelledby="erase">
+            <h2 id="erase">Start over</h2>
+            <p>
+              The advice under Progress is worked out from your saved measurements. Deleting them
+              resets it.
+            </p>
+            <ConfirmDelete
+              label="Delete all my measurements"
+              warning="Every saved measurement will be deleted. Your sessions and kept videos stay."
+              onConfirm={async () => {
+                await api.deleteAllAnalyses();
+                setErased(true);
+              }}
+            />
+            <p role="status">{erased && "Your measurements were deleted."}</p>
+          </section>
+        </>
+      )}
     </main>
   );
 }
@@ -47,6 +69,7 @@ function SettingsForm({
   const [goals, setGoals] = useState(profile.goals);
   const [newGoal, setNewGoal] = useState("");
   const [keep, setKeep] = useState(profile.keep_raw_video);
+  const [keepResults, setKeepResults] = useState(profile.keep_derived_data);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [problem, setProblem] = useState("");
 
@@ -68,7 +91,7 @@ function SettingsForm({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     // A goal typed but not added yet is clearly meant to be saved too.
-    const update: ProfileUpdate = { experience_level: level, goals: withNewGoal() };
+    const update: ProfileUpdate = { experience_level: level, goals: withNewGoal(), keep_derived_data: keepResults };
     if (canKeep) update.keep_raw_video = keep;
     setStatus("saving");
     setProblem("");
@@ -182,6 +205,25 @@ function SettingsForm({
         ) : (
           <p>This server does not keep videos.</p>
         )}
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={keepResults}
+            onChange={(event) => {
+              setKeepResults(event.target.checked);
+              changed();
+            }}
+          />
+          <span>
+            Save my plié measurements
+            <span className="detail">
+              {" "}
+              Saves the number of pliés, how far your knees bent, the times, and which legs were
+              measured. Your body positions are never sent. Turning it off does not delete
+              measurements you already saved. You can delete those under Past sessions.
+            </span>
+          </span>
+        </label>
       </section>
 
       {problem && (

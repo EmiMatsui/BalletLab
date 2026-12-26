@@ -1,12 +1,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
+import fixtures from "../../../../shared/test_fixtures/plie.json";
+import { findPoses, type Landmark, type Poses } from "../pose/poses";
 import { openVideoFile, VideoFileError } from "./videoFile";
 import { COUNTDOWN_S, MAX_RECORDING_S, PracticePage } from "./PracticePage";
 
 vi.mock("./videoFile", async (original) => ({
   ...(await original<typeof import("./videoFile")>()),
   openVideoFile: vi.fn(), // jsdom cannot read videos; the browser tests cover this
+}));
+
+vi.mock("../pose/poses", async (original) => ({
+  ...(await original<typeof import("../pose/poses")>()),
+  findPoses: vi.fn(),
+}));
+const coach = vi.hoisted((): { settle: (settled: boolean) => void } => ({ settle: () => undefined }));
+vi.mock("../coach/LiveCoach", () => ({
+  LiveCoach: ({ onSettled }: { onSettled: (settled: boolean) => void }) => {
+    coach.settle = onSettled;
+    return <p>Live coach</p>;
+  },
 }));
 
 const video = { storage: true, max_bytes: 200_000_000, max_seconds: 60 };
@@ -74,6 +88,10 @@ beforeEach(() => {
     getVideo: vi.fn(),
     registerVideo: vi.fn().mockResolvedValue({ id: "asset" }),
     sendVideo: vi.fn().mockResolvedValue({}),
+    saveAnalysis: vi.fn().mockResolvedValue({}),
+    deleteAnalysis: vi.fn(),
+    getProgress: vi.fn(),
+    deleteAllAnalyses: vi.fn(),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
   };
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
@@ -453,7 +471,7 @@ test("if settings cannot be loaded, nothing is ever sent", async () => {
   api.getProfile.mockRejectedValue(new ApiError("NETWORK_ERROR", "No connection.", true));
   open();
   await advance(0);
-  expect(screen.getByRole("alert")).toHaveTextContent("Videos will not be sent");
+  expect(screen.getByRole("alert")).toHaveTextContent("Nothing will be saved except your attempts");
   await click("Turn on camera");
   await record();
   await click("Stop");
@@ -478,4 +496,132 @@ test("finishing turns the camera off at once and survives a server problem", asy
   expect(screen.getByLabelText("Your video")).toBeVisible();
   await click("Finish practice");
   expect(screen.getByRole("heading", { name: "Practice finished" })).toBeVisible();
+});
+
+/** The two sample pliés, played this many times in a row. */
+function filmed(times: number, hidden: number[] = []): Poses {
+  const found = fixtures.cases.find((c) => c.name === "two noisy pliés");
+  if (!found) throw new Error("fixture is missing");
+  const frames = found.frames as unknown as [number, Record<string, [number, number, number]>][];
+  const length = (frames.at(-1)?.[0] ?? 0) + 67;
+  return {
+    width: found.width,
+    height: found.height,
+    frames: Array.from({ length: times }, (_, round) =>
+      frames.map(([ms, marks]) => {
+        const landmarks: Landmark[] = [];
+        for (const [id, [x, y, visibility]] of Object.entries(marks)) {
+          landmarks[Number(id)] = { x, y, visibility: hidden.includes(Number(id)) ? 0 : visibility };
+        }
+        return { timestampMs: ms + round * length, landmarks };
+      }),
+    ).flat(),
+  };
+}
+const measureNext = async (poses: Poses) => {
+  vi.mocked(findPoses).mockResolvedValueOnce(poses);
+  await click("Find my pliés");
+};
+const allowSaving = () =>
+  api.getProfile.mockResolvedValue({ keep_raw_video: false, keep_derived_data: true, goals: [] });
+
+test("measurements are not sent without permission", async () => {
+  open();
+  await advance(0);
+  await choose();
+  await measureNext(filmed(1));
+  expect(screen.getByRole("heading", { name: "2 pliés found" })).toBeVisible();
+  expect(screen.getByText("Your measurements are not saved.")).toBeVisible();
+  expect(api.saveAnalysis).not.toHaveBeenCalled();
+});
+
+test("with permission, only the pliés are sent, for the right attempt, and buttons wait", async () => {
+  allowSaving();
+  let finish: () => void = () => undefined;
+  api.saveAnalysis.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+  open();
+  await advance(0);
+  await choose();
+  await measureNext(filmed(1));
+  const [attempt, result] = api.saveAnalysis.mock.calls[0] ?? [];
+  expect(attempt).toBe("attempt-1");
+  expect(Object.keys(result as object).sort()).toEqual([
+    "engine_version", "legs", "model_version", "repetitions",
+  ]);
+  expect(screen.getByRole("button", { name: "Finish practice" })).toBeDisabled();
+  finish();
+  await advance(0);
+  expect(screen.getByText(/Your measurements are saved/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Finish practice" })).toBeEnabled();
+  expect(api.saveAnalysis).toHaveBeenCalledTimes(1);
+});
+
+test("measurements wait until the server knows the attempt has ended", async () => {
+  allowSaving();
+  api.completeAttempt.mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "No connection.", true));
+  open();
+  await advance(0);
+  await choose();
+  await measureNext(filmed(1));
+  expect(api.saveAnalysis).not.toHaveBeenCalled();
+  await click("Save attempt again");
+  expect(api.saveAnalysis).toHaveBeenCalledTimes(1);
+});
+
+test("nothing is saved when nothing could be measured", async () => {
+  allowSaving();
+  open();
+  await advance(0);
+  await choose();
+  await measureNext(filmed(1, [25, 26]));
+  expect(screen.getByText("There was nothing to save.")).toBeVisible();
+  expect(api.saveAnalysis).not.toHaveBeenCalled();
+});
+
+test("an attempt is compared only with an earlier one of enough pliés from the same side", async () => {
+  open();
+  await advance(0);
+  const attempt = async (poses: Poses) => {
+    await choose();
+    await measureNext(poses);
+    const compared = screen.queryByText(/Compared with your last measured attempt/) !== null;
+    await click("Another attempt");
+    return compared;
+  };
+  expect(await attempt(filmed(1))).toBe(false); // two pliés
+  expect(await attempt(filmed(2))).toBe(false); // the one before was too short
+  expect(await attempt(filmed(2, [25]))).toBe(false); // another side
+  expect(await attempt(filmed(2))).toBe(true); // the last one from this side
+});
+
+test("the countdown waits for the coach, but not for one that failed", async () => {
+  open();
+  await advance(0);
+  fireEvent.click(screen.getByLabelText(/Coach me while I record/));
+  await click("Turn on camera");
+  await click("Start recording");
+  await advance(COUNTDOWN_S * 3);
+  expect(screen.getByLabelText(`Recording in ${COUNTDOWN_S}`)).toBeVisible();
+  expect(api.startAttempt).not.toHaveBeenCalled();
+  coach.settle(true); // also called when it gives up
+  await advance(COUNTDOWN_S);
+  expect(screen.getByRole("timer")).toBeVisible();
+});
+
+test("a new suggestion fills in the goal, but never interrupts a recording", async () => {
+  const page = (focus: "tempo" | "same_depth" | null) => (
+    <PracticePage api={api as unknown as UserApi} focus={focus} onSignedOut={onSignedOut} />
+  );
+  const { rerender } = render(page("tempo"));
+  await advance(0);
+  expect(screen.getByLabelText(/work on/)).toHaveValue("Keep a steady tempo");
+  rerender(page("same_depth"));
+  expect(screen.getByLabelText(/work on/)).toHaveValue("Make every plié the same depth");
+  await choose();
+  rerender(page(null));
+  rerender(page("tempo"));
+  expect(screen.getByLabelText("Your video")).toBeVisible();
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+  await click("Another attempt");
+  expect(screen.getByLabelText(/work on/)).toHaveValue("Make every plié the same depth");
 });

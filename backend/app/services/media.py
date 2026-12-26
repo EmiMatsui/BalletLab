@@ -37,7 +37,7 @@ def _require_consent(db: Session, user_id: uuid.UUID) -> None:
         raise ApiError(403, "CONSENT_REQUIRED", "Turn on keeping videos before sending one.")
 
 
-def _owned_attempt(
+def owned_attempt(
     db: Session, user_id: uuid.UUID, attempt_id: uuid.UUID, *, lock: bool = False
 ) -> Attempt:
     query = (
@@ -71,7 +71,7 @@ def get_asset(
 
 
 def list_assets(db: Session, user_id: uuid.UUID, attempt_id: uuid.UUID) -> list[MediaAsset]:
-    _owned_attempt(db, user_id, attempt_id)
+    owned_attempt(db, user_id, attempt_id)
     return list(db.scalars(select(MediaAsset).where(MediaAsset.attempt_id == attempt_id)))
 
 
@@ -81,7 +81,7 @@ def register_asset(
     """Reserve space for a video. Calling it again before the upload is safe."""
     # Lock the user, so two uploads cannot both take the last of the quota.
     db.execute(select(User.id).where(User.id == user_id).with_for_update())
-    attempt = _owned_attempt(db, user_id, attempt_id, lock=True)
+    attempt = owned_attempt(db, user_id, attempt_id, lock=True)
     _require_consent(db, user_id)
     if attempt.status != "completed":
         raise ApiError(409, "ATTEMPT_NOT_COMPLETED", "Finish the attempt before sending a video.")

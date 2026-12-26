@@ -61,6 +61,9 @@ export type PracticeSession = Schemas["SessionOut"];
 export type Attempt = Schemas["AttemptOut"];
 export type AttemptDetail = Schemas["AttemptDetail"];
 export type Video = Schemas["AssetOut"];
+export type SavedAnalysis = Schemas["AnalysisOut"];
+export type ProgressItem = Schemas["ProgressItem"];
+export type AnalysisResult = Schemas["AnalysisCreate"];
 export type Profile = Schemas["ProfileOut"];
 export type ProfileUpdate = Schemas["ProfileUpdate"];
 
@@ -128,6 +131,17 @@ export function createUserApi(token: string) {
         body: video,
       }),
     deleteVideo: (assetId: string) => send<undefined>("DELETE", `/assets/${assetId}`),
+    /** Sending the same result again returns the one already saved. */
+    saveAnalysis: (attemptId: string, result: AnalysisResult, signal: AbortSignal) =>
+      request<SavedAnalysis>(`/api/v1/attempts/${attemptId}/analysis-runs`, {
+        method: "POST",
+        signal,
+        headers: { ...authorization, "Content-Type": "application/json" },
+        body: JSON.stringify(result),
+      }),
+    getProgress: () => send<Schemas["Progress"]>("GET", "/progress"),
+    deleteAllAnalyses: () => send<undefined>("DELETE", "/analysis-runs"),
+    deleteAnalysis: (id: string) => send<undefined>("DELETE", `/analysis-runs/${id}`),
     completeAttempt: (id: string) =>
       send<Attempt>("PATCH", `/attempts/${id}`, { status: "completed" }),
     /** keepalive lets the request finish even while the page is closing. */

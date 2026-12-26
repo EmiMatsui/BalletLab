@@ -2,7 +2,7 @@
 
 A web app that helps dancers practise, see what happened in their movement, and choose what to work on next.
 
-**Status: v0.2 and v0.3 in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié or choose a video, and watch it back. The video leaves your browser only if you choose to keep it, and you can find and delete it later under Past sessions. After recording, your browser can find your body positions, count your pliés and measure them, without sending the video anywhere. The measurements have not been checked on real dancers, and there is no feedback yet. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
+**Status: a working plié coach for local use. v0.2, v0.3 and v0.6 are in progress.** The API supports accounts, profiles, practice sessions and attempts. You can record a plié or choose a video, and watch it back. The video leaves your browser only if you choose to keep it, and you can find and delete it later under Past sessions. After recording, your browser can find your body positions, count your pliés and measure them, without sending the video anywhere. It then says what was steady, what varied and what to try next. A live coach can count your pliés aloud while you record. You can compare two videos, and, if you choose to save measurements, follow your progress and get a suggested focus. Only plié is supported. The measurements have not been checked on real dancers, and no teacher has reviewed the feedback. See the [roadmap](docs/technical-design/13_Implementation_Roadmap_Portfolio.md).
 
 ## Run it
 

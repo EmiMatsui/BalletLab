@@ -1,6 +1,6 @@
 # 8. Async processing and reliability
 
-**Status: proposed for v0.5.** There is no queue or worker yet.
+**Status: proposed for v0.5.** There is no queue or worker. The browser does all the measuring today, so a queue would have nothing to do (ADR-28).
 
 Video analysis takes longer than a web request should, so the API records the work and a worker does it. PostgreSQL holds the truth. Redis only carries messages.
 

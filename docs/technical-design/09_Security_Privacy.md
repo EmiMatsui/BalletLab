@@ -26,7 +26,7 @@ The owner comes from the token and is part of each database query, not a check a
 ### Camera
 
 - The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
-- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos, the server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos or save measurements, the server receives only the goal and when an attempt started and ended. A browser test checks that everything sent is small JSON.
 - Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
 
 ### Kept videos
@@ -37,6 +37,14 @@ The owner comes from the token and is part of each database query, not a check a
 - If the check itself breaks, the video is not kept, and the dancer is told to try again.
 - Files have random names, are served only to their owner, and are never cached.
 - The database row exists before the file, and the file is deleted before the row. A crash cannot leave a video that its owner is unable to find and delete.
+
+### Saved measurements
+
+- Off by default, and separate from keeping videos. The API refuses a result without this choice.
+- The request holds only the pliés and what measured them. Unknown fields are refused, so body positions cannot be sent by mistake.
+- The numbers come from the dancer's browser and are marked as such. The server can check that they are possible, not that they are true.
+- One result, or all of them, can be deleted. Turning the choice off does not delete earlier ones, and the page says so.
+- Live coaching and comparing two videos send nothing.
 
 ### Known gaps
 
@@ -50,7 +58,7 @@ The owner comes from the token and is part of each database query, not a check a
 
 ## Finding body positions (implemented)
 
-It happens on the dancer's device. Neither the video nor the positions are sent anywhere.
+It happens on the dancer's device. Neither the video nor the positions are sent for it.
 
 Versions 1.0 and later of the MediaPipe library report usage to Google, and its notice makes the app responsible for asking people's consent. Two measures avoid this: the version is fixed at 0.10.35, which has no such code, and a Content Security Policy in `index.html` lets scripts contact only our own server. A browser test checks that no other server is contacted and that the policy blocks one. Read the library's privacy notice before updating it.
 

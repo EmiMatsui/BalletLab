@@ -26,6 +26,15 @@
 
 `media_assets` holds one row per kept video: type, size, checksum, length and state (`pending` or `ready`). An attempt has at most one. The file itself is in a private folder, under a random name.
 
+### Saved measurements (migration `0006`)
+
+| Table | What the database guarantees |
+|---|---|
+| `analysis_runs` | One per attempt. Records where it was measured, the calculation version, the model version and which legs. |
+| `repetitions` | One row per plié: four times in order and the deepest knee bend. Impossible values are refused. |
+
+Body positions, confidence and phases outside the pliés are not stored. `repetitions` replaces the proposed `motion_segments` and `analysis_metrics` for now: with one technique, plain columns can be checked by the database, and a general metric table could not.
+
 An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
 
 ```mermaid
@@ -49,11 +58,9 @@ erDiagram
   techniques ||--o{ practice_sessions : practised_in
   practice_sessions ||--o{ attempts : contains
   attempts ||--o{ media_assets : may_keep
-  attempts ||--o{ analysis_runs : analysed_by
+  attempts ||--o| analysis_runs : analysed_by
+  analysis_runs ||--o{ repetitions : found
   analysis_runs ||--o| analysis_jobs : executed_by
-  analysis_runs ||--o{ motion_segments : produces
-  analysis_runs ||--o{ analysis_metrics : produces
-  analysis_runs ||--o{ feedback_events : produces
   users ||--o{ reference_motions : owns
   reference_motions ||--o{ reference_versions : versioned_as
   reference_versions ||--o{ analysis_runs : compared_in
@@ -61,16 +68,14 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.3 | analysis_runs, motion_segments, analysis_metrics |
-| v0.4 | feedback_events, feedback_deliveries |
+| v0.4 | feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |
 | v0.6 | reference_motions, reference_versions, attempt_annotations |
-| v0.8 | personalization_records |
 
 ## Rules
 
 - The database enforces what must always be true. Application checks give friendlier errors but can be bypassed by a bug.
-- Pose sequences are stored as one file per clip, not a row per landmark. A 60-second clip at 30 frames per second would be 59,400 rows.
-- Results are never edited. A new engine version creates a new run.
+- Body positions are not stored (ADR-25). If that changes, use one file per clip, not a row per landmark. A 60-second clip at 30 frames per second would be 59,400 rows.
+- Results are never edited. Today an attempt has one run. Allowing one per engine version needs a migration when a saved video can be measured again.
 - Indexes are added for a known query, checked with `EXPLAIN ANALYZE`.
 - Released migrations are never changed. Fix them with a new one.

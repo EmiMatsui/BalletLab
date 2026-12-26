@@ -69,7 +69,7 @@ export function KeptVideo({ api, video, onDeleted }: Props) {
         )}
         <ConfirmDelete
           label="Delete video"
-          warning="The video will be deleted from the server. The attempt stays in your history."
+          warning="The video will be deleted from the server. The attempt and any saved measurements stay in your history."
           onConfirm={async () => {
             await api.deleteVideo(video.id);
             onDeleted();

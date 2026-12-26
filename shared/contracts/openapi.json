@@ -19,6 +19,111 @@
         "title": "AnalysisCapabilities",
         "type": "object"
       },
+      "AnalysisCreate": {
+        "additionalProperties": false,
+        "description": "Measurements only. Unknown fields are refused, so body positions cannot be sent.",
+        "properties": {
+          "engine_version": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "legs": {
+            "enum": [
+              "both",
+              "left",
+              "right"
+            ],
+            "title": "Legs",
+            "type": "string"
+          },
+          "model_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "repetitions": {
+            "items": {
+              "$ref": "#/components/schemas/RepetitionData"
+            },
+            "maxItems": 500,
+            "title": "Repetitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "engine_version",
+          "model_version",
+          "legs",
+          "repetitions"
+        ],
+        "title": "AnalysisCreate",
+        "type": "object"
+      },
+      "AnalysisOut": {
+        "properties": {
+          "attempt_id": {
+            "format": "uuid",
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "execution_mode": {
+            "const": "browser",
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "legs": {
+            "enum": [
+              "both",
+              "left",
+              "right"
+            ],
+            "title": "Legs",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "repetitions": {
+            "items": {
+              "$ref": "#/components/schemas/RepetitionData"
+            },
+            "title": "Repetitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "attempt_id",
+          "execution_mode",
+          "engine_version",
+          "model_version",
+          "legs",
+          "repetitions",
+          "created_at"
+        ],
+        "title": "AnalysisOut",
+        "type": "object"
+      },
       "AssetCreate": {
         "additionalProperties": false,
         "properties": {
@@ -142,6 +247,16 @@
       },
       "AttemptDetail": {
         "properties": {
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ended_at": {
             "anyOf": [
               {
@@ -209,7 +324,8 @@
           "status",
           "started_at",
           "ended_at",
-          "video"
+          "video",
+          "analysis"
         ],
         "title": "AttemptDetail",
         "type": "object"
@@ -564,6 +680,110 @@
           }
         },
         "title": "ProfileUpdate",
+        "type": "object"
+      },
+      "Progress": {
+        "description": "Newest first. Older results than these are left out.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Progress",
+        "type": "object"
+      },
+      "ProgressItem": {
+        "description": "One saved result, with where it can be found again.",
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/AnalysisOut"
+          },
+          "attempt_ordinal": {
+            "title": "Attempt Ordinal",
+            "type": "integer"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "practiced_at": {
+            "format": "date-time",
+            "title": "Practiced At",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "attempt_ordinal",
+          "practiced_at",
+          "goal",
+          "analysis"
+        ],
+        "title": "ProgressItem",
+        "type": "object"
+      },
+      "RepetitionData": {
+        "additionalProperties": false,
+        "description": "One pli\u00e9. Times are from the start of the video, and 0 degrees is a straight leg.",
+        "properties": {
+          "bottom_end_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Bottom End Ms",
+            "type": "integer"
+          },
+          "bottom_start_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Bottom Start Ms",
+            "type": "integer"
+          },
+          "end_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "max_bend_deg": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 180.0,
+            "title": "Max Bend Deg",
+            "type": "number"
+          },
+          "start_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "bottom_start_ms",
+          "bottom_end_ms",
+          "end_ms",
+          "max_bend_deg"
+        ],
+        "title": "RepetitionData",
         "type": "object"
       },
       "SessionCreate": {
@@ -1013,6 +1233,117 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/analysis-runs": {
+      "delete": {
+        "description": "Delete every saved measurement of the signed-in user.",
+        "operationId": "delete_all_analysis_runs_api_v1_analysis_runs_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete All Analysis Runs",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/api/v1/analysis-runs/{analysis_run_id}": {
+      "delete": {
+        "operationId": "delete_analysis_run_api_v1_analysis_runs__analysis_run_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Analysis Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Analysis Run",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
     "/api/v1/assets/{asset_id}": {
       "delete": {
         "operationId": "delete_asset_api_v1_assets__asset_id__delete",
@@ -1379,6 +1710,115 @@
         ]
       }
     },
+    "/api/v1/attempts/{attempt_id}/analysis-runs": {
+      "post": {
+        "description": "Save what the browser measured. Sending the same result again is safe.",
+        "operationId": "save_browser_result_api_v1_attempts__attempt_id__analysis_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Browser Result",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
     "/api/v1/attempts/{attempt_id}/assets": {
       "get": {
         "operationId": "list_assets_api_v1_attempts__attempt_id__assets_get",
@@ -1592,6 +2032,52 @@
         "summary": "Get Capabilities",
         "tags": [
           "capabilities"
+        ]
+      }
+    },
+    "/api/v1/progress": {
+      "get": {
+        "operationId": "get_progress_api_v1_progress_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Progress",
+        "tags": [
+          "analysis"
         ]
       }
     },

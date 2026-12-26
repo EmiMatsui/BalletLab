@@ -29,6 +29,7 @@ env/
 .env.*
 !.env.example
 node_modules/
+*.tsbuildinfo
 dist/
 playwright-report/
 test-results/

@@ -1,6 +1,6 @@
 # 3. Motion analysis and recognition
 
-**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video, draws them, and counts and measures pliés with its own copy of the calculations. Results are shown and not saved. Everything else here is proposed.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video, draws them, and counts and measures pliés with its own copy of the calculations. Results can be saved with permission. Two pliés can be aligned and compared. What is still proposed is marked below.
 
 | Part | Status |
 |---|---|
@@ -9,10 +9,11 @@
 | Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
 | Body-relative and camera-relative views, other features | Proposed for v0.3 |
 | The same calculations in the browser (`frontend/src/features/pose/plie.ts`) | Implemented |
-| Storing results | Proposed for v0.3 |
+| Storing results, with permission | Implemented |
 | Technique registry file | Proposed for the second technique |
-| Live phases | Proposed for v0.4 |
-| Alignment and recognition | Proposed for v0.6 |
+| Live counting (`frontend/src/features/coach/LiveCoach.tsx`) | Implemented |
+| Alignment of two pliés (`frontend/src/features/compare`) | Implemented |
+| Recognition of other movements | Proposed; needs permitted recordings |
 
 ```mermaid
 flowchart LR
@@ -115,6 +116,16 @@ Dynamic Time Warping: `D(i,j) = d(i,j) + min(D(i-1,j), D(i,j-1), D(i-1,j-1))`
 | Score only | O(nw) | O(w) | Ranking templates |
 
 The band follows normalized time, so clips of different lengths align (v1 did not do this). If no valid path exists, the result is an explicit failure. Timing differences are reported separately from shape differences, since warping hides them.
+
+### What is implemented
+
+The Compare page aligns the knee bend of one plié with another, in the browser. Each curve is resampled to 60 points in its own time. A band of 25% limits how far a moment may be moved. Time and memory are O(n × band). Tests compare the result with a plain, unbanded version.
+
+Matching moment by moment also hides part of a real difference in depth, because each moment is matched with the most similar one. The page therefore shows the deepest bend and the times of each phase separately. The score-only version is not built, because nothing ranks templates yet.
+
+## Live counting
+
+The live coach checks about 15 frames a second while recording, and repeats the same plié calculation on everything seen so far, four times a second. One calculation serves both uses. Each frame is finished before the next is taken, so a slow device skips frames instead of queueing them. The count after the recording can differ, because different frames were checked.
 
 ## Recognition
 

@@ -18,9 +18,9 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts camera practice, video upload, past sessions and settings are **implemented**. Real sign-in is not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring, feedback, live coaching, comparing two videos, progress and advice, for plié only. Real sign-in, server analysis, a reference library, recognition of other movements and public deployment are **proposed** and not built.
 
-There are no **measured** performance results yet.
+The measurements have been checked only on synthetic movement and drawings. There are no **measured** API performance results yet.
 
 ## Documents
 
@@ -81,7 +81,7 @@ stateDiagram-v2
   Setup --> Setup: camera blocked, missing or busy (explained)
   Ready --> Countdown
   Countdown --> Ready: cancel
-  Countdown --> Recording: after 5 seconds
+  Countdown --> Recording: after 5 seconds, once the live coach is ready or has given up
   Recording --> Review: stop, 60-second limit or camera unplugged
   Recording --> Ready: discard
   Review --> Countdown: record again
@@ -91,7 +91,9 @@ stateDiagram-v2
 
 Instead of recording, the dancer can choose a video from the device. It goes straight to Review. With "Keep my videos on the server" turned on, Review also sends the video and offers to delete it again.
 
-**Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Settings for features that do not exist yet, such as spoken cues, are not shown.
+**Implemented, past sessions and settings:** the dancer can list sessions, open one, watch or delete a kept video, delete a whole session, and finish a session that a crash left open. Deleting always says what will be lost and asks first, with Cancel as the focused choice. Settings hold experience, goals and the choice to keep videos. Goals are suggested when a practice starts. Whether to save measurements is a separate choice from keeping videos. The choice of spoken cues is on the Practice page, next to the live coach.
+
+**Implemented, coaching:** feedback after each attempt, a live coach while recording, comparing two videos, and progress with one suggested focus. Documents 4 and 5 describe the rules.
 
 The countdown gives the dancer time to step back. The preview is mirrored, which is what people expect from a mirror. The replay is not, and the page says so.
 
@@ -104,19 +106,21 @@ flowchart LR
   subgraph Browser
     UI[React app]
     PW[Pose finder]
+    PC[Plié calculations]
+    CO[Coaching rules]
   end
   UI -->|REST| API[FastAPI]
-  UI --> PW
+  UI --> PW --> PC --> CO
   API --> DB[(PostgreSQL)]
-  API -.-> S[(Private storage)]:::later
+  API --> S[(Private storage)]
   API -.-> Q[Redis]:::later
   Q -.-> W[Celery worker]:::later
   W -.-> DB
-  W -.-> M[Motion engine]:::later
+  W -.-> M[Motion engine in Python]:::later
   classDef later stroke-dasharray: 5 5
 ```
 
-Solid parts are **implemented**. Dashed parts are **proposed**.
+Solid parts are **implemented**. Dashed parts are **proposed**. The Python motion engine exists and is tested, but the running app does not use it: it is the reference that the browser's copy must agree with (ADR-24).
 
 ## Why a monolith
 
@@ -127,11 +131,10 @@ One deployable backend keeps transactions simple, costs one server, and suits on
 | Module | May depend on | Must not depend on |
 |---|---|---|
 | `motion_engine` (started in v0.3) | Standard library; NumPy if v0.6 needs it | FastAPI, the database, the front end |
-| `feedback_engine` (v0.4) | Motion results | FastAPI, the database |
-| `personalization_engine` (v0.8) | Plain history records | FastAPI, the database |
+| `features/coach`: `feedback.ts`, `cues.ts`, `recommend.ts` | Measured pliés and saved results | React, the network, storage (ADR-26) |
 | `app` | All of the above | |
 
-The engines take data and return data. That is what makes them testable with synthetic input and usable from both the API and a worker.
+The engines take data and return data. That is what makes them testable with synthetic input and usable in more than one place.
 
 ## Request path today
 
@@ -143,7 +146,7 @@ Request → request ID and logging middleware → route → database session →
 
 # 3. Motion analysis and recognition
 
-**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video, draws them, and counts and measures pliés with its own copy of the calculations. Results are shown and not saved. Everything else here is proposed.
+**Status:** the plié calculations are implemented in `backend/motion_engine` and tested on synthetic movement only. The browser finds body positions in a finished video, draws them, and counts and measures pliés with its own copy of the calculations. Results can be saved with permission. Two pliés can be aligned and compared. What is still proposed is marked below.
 
 | Part | Status |
 |---|---|
@@ -152,10 +155,11 @@ Request → request ID and logging middleware → route → database session →
 | Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
 | Body-relative and camera-relative views, other features | Proposed for v0.3 |
 | The same calculations in the browser (`frontend/src/features/pose/plie.ts`) | Implemented |
-| Storing results | Proposed for v0.3 |
+| Storing results, with permission | Implemented |
 | Technique registry file | Proposed for the second technique |
-| Live phases | Proposed for v0.4 |
-| Alignment and recognition | Proposed for v0.6 |
+| Live counting (`frontend/src/features/coach/LiveCoach.tsx`) | Implemented |
+| Alignment of two pliés (`frontend/src/features/compare`) | Implemented |
+| Recognition of other movements | Proposed; needs permitted recordings |
 
 ```mermaid
 flowchart LR
@@ -259,6 +263,16 @@ Dynamic Time Warping: `D(i,j) = d(i,j) + min(D(i-1,j), D(i,j-1), D(i-1,j-1))`
 
 The band follows normalized time, so clips of different lengths align (v1 did not do this). If no valid path exists, the result is an explicit failure. Timing differences are reported separately from shape differences, since warping hides them.
 
+### What is implemented
+
+The Compare page aligns the knee bend of one plié with another, in the browser. Each curve is resampled to 60 points in its own time. A band of 25% limits how far a moment may be moved. Time and memory are O(n × band). Tests compare the result with a plain, unbanded version.
+
+Matching moment by moment also hides part of a real difference in depth, because each moment is matched with the most similar one. The page therefore shows the deepest bend and the times of each phase separately. The score-only version is not built, because nothing ranks templates yet.
+
+## Live counting
+
+The live coach checks about 15 frames a second while recording, and repeats the same plié calculation on everything seen so far, four times a second. One calculation serves both uses. Each frame is finished before the next is taken, so a slow device skips frames instead of queueing them. The count after the recording can differ, because different frames were checked.
+
 ## Recognition
 
 1. The user names the technique (v0.3).
@@ -274,56 +288,84 @@ The band follows normalized time, so clips of different lengths align (v1 did no
 
 # 4. Feedback engine
 
-**Status: proposed for v0.4.**
+**Status: implemented for plié**, in `frontend/src/features/coach`. It runs in the browser and is checked on synthetic movement only. No teacher has reviewed the wording or the settings.
 
-Feedback starts from a structured event: what was measured, its unit, what it was compared with, when it happened, confidence, coverage, the rule version and supporting evidence. Text is produced from the event, so every sentence can be traced to a measurement.
+## After an attempt
 
-## Order of decisions
+With at least 3 pliés, four things are examined:
 
-1. **Gate.** Too little confidence or coverage: produce no correction.
-2. **Rank.** `confidence * (w1*severity + w2*recurrence + w3*goal_relevance)`, with inputs from 0 to 1. The weights are experimental configuration.
-3. **Limit.** Show a few items.
+| Focus | Measured as | Mentioned from | Called steady up to |
+|---|---|---|---|
+| Keeping depth to the end | First third minus last third | 10° | 4° |
+| Same depth | Deepest minus shallowest | 12° | 6° |
+| Steady tempo | Slowest minus quickest, as a share of the usual length | 35% | 15% |
+| Way down and way up | Longer time divided by the shorter | 1.5 times | 1.2 times |
 
-The gate comes first because a weighted sum could otherwise let high severity hide poor evidence.
+These settings decide when a difference is mentioned. They are experimental, and they are not standards of technique. **Pliés are compared only with the dancer's own others**, never with an ideal, because the app has no validated ideal.
+
+1. **Gate.** Hidden legs, a missing standing position or fewer than 3 pliés give no feedback.
+2. **Rank.** `0.5 × severity + 0.3 × recurrence + 0.2 × goal`, each from 0 to 1. The weights are experimental. Recurrence is used only for advice from history.
+3. **Limit.** At most two steady points, two differences and one suggestion.
+
+Confidence is not in the formula. It is a gate: weak measurements never reach the ranking.
+
+Losing depth also makes the depths differ, so only the first is mentioned. While the video is on the page, each difference has a button that plays the plié it came from. Saved results have no video to play. A goal that cannot be measured, such as "heels down", is admitted instead of ignored.
 
 ## Live cues
 
-Global cooldown, per-rule cooldown, duplicate suppression, mute, and cancellation of cues whose moment has passed. All limits use time, not frames. The clock is passed in so tests do not wait.
+The coach shows and, if chosen, speaks the number of each plié. From the third on it may add one remark: shallower or quicker than usual. It also says when it cannot see the legs.
 
-## What happened to a cue
+- At least 4 seconds between remarks, and 12 before the same one again.
+- The remark about the dancer's goal goes first.
+- The countdown waits until the coach is ready or has given up, so the first pliés are counted.
+- A device that is too slow to count is told so.
+- A new cue replaces one still being spoken, so none is late.
+- The voice can be muted while recording. Everything spoken is also shown.
+- Only a voice stored on the device is used, because some browser voices send the text to a company.
 
-Generated, eligible, suppressed, displayed, speech started and user response are recorded as different facts. Generating a cue is not evidence that the dancer heard it.
+If half a second or more of the video could not be recognized, the page says how much, because pliés there are missing from the count.
 
-## Acceptance
+## Comparing attempts
 
-Poor tracking yields no corrections. A repeated error does not repeat its cue within the cooldown. Every displayed item links to its evidence. Everything spoken is also shown.
+An attempt is compared with the last measured one in the same practice that has at least 3 pliés and shows the same legs. If there is none, nothing is said.
+
+## Not built
+
+- Feedback events are not stored. They are worked out again from the saved pliés, so there is one source of truth. The version of the rules is therefore not stored either: older results are described with the current rules.
+- There is no record of which cues were shown or heard, and no way to respond to one.
+- Turnout, heels, posture and arms are not measured. The page says so.
 
 # 5. Personalization engine
 
-**Status: proposed for v0.8.** It depends on trustworthy history from v0.7.
+**Status: a first version is implemented** in `frontend/src/features/coach/recommend.ts` and shown under Progress. It is a set of rules, not a trained model or an LLM, and the page does not call it AI.
 
-| Memory | Holds |
+| Memory | Where it comes from |
 |---|---|
-| Profile | Goals, level, preferences |
-| Performance | Compatible metrics and their quality |
-| Pattern | Recurring observations with sample counts |
-| Feedback | Cues delivered and responses |
+| Profile | Goals in the dancer's settings |
+| Performance | Saved plié measurements, at most the newest 100 |
+| Pattern | Worked out from those when the page opens; not stored |
+| Feedback | Not built |
 
-The first version is a deterministic ranking of possible focuses by goal, recurrence, recency, measurement quality and preference. It returns the reason, evidence IDs, sample count, limitations and an alternative. A dancer with no history gets a focus from their chosen goal, and is told so.
+## Choosing a focus
 
-**Why not an LLM or a trained model:** there is no data to train on, the ranking can be explained and tested, and it costs nothing. An LLM may later reword structured evidence. It may not add judgments, and the app must work without it.
+1. Keep the attempts with at least 3 pliés that used the same calculation version and body position model as the newest. Of those, keep the legs seen most often in the newest 10, so that one video from the side does not hide the rest. The page says how many were left out.
+2. Look at the newest 10. Each counts 0.85 times as much as the one after it.
+3. For each focus that stood out, combine its share of attempts, its average severity and whether it is one of the dancer's goals.
+4. Show the best, the reason, links to the attempts, and an alternative. With fewer than 3 attempts it is called an early guess.
 
-## Compatibility
+With no history, the dancer's own goal is the starting point. If nothing stood out, the page says so.
 
-Sessions are compared only when technique, metric definition, unit, camera view, coordinate space and engine version match. Otherwise a new camera angle would look like improvement.
+**Why not an LLM or a trained model:** there is no data to train on, the rules can be explained and tested, and they cost nothing. An LLM may later reword structured evidence. It may not add judgments, and the app must work without it.
 
-## Limits on claims
+## Reset
 
-A metric changing after a cue does not show that the cue caused it.
+Nothing but the measurements is stored. Deleting them all, under Settings, therefore resets the advice completely.
 
-## Acceptance
+## Limits
 
-The same history always gives the same recommendation. Reset and deletion remove derived aggregates. Incompatible sessions are excluded.
+- The camera's position is not known, so it cannot be used to separate attempts. The page asks the dancer to film from the same place.
+- A smaller difference means more even pliés, not better ones.
+- A number that changes after advice does not show that the advice caused it.
 
 # 6. Data architecture
 
@@ -353,6 +395,15 @@ The same history always gives the same recommendation. Reset and deletion remove
 
 `media_assets` holds one row per kept video: type, size, checksum, length and state (`pending` or `ready`). An attempt has at most one. The file itself is in a private folder, under a random name.
 
+### Saved measurements (migration `0006`)
+
+| Table | What the database guarantees |
+|---|---|
+| `analysis_runs` | One per attempt. Records where it was measured, the calculation version, the model version and which legs. |
+| `repetitions` | One row per plié: four times in order and the deepest knee bend. Impossible values are refused. |
+
+Body positions, confidence and phases outside the pliés are not stored. `repetitions` replaces the proposed `motion_segments` and `analysis_metrics` for now: with one technique, plain columns can be checked by the database, and a general metric table could not.
+
 An attempt has no owner column. Its owner is its session's owner, so the two can never disagree. Deleting a user or session deletes what belongs to it.
 
 ```mermaid
@@ -376,11 +427,9 @@ erDiagram
   techniques ||--o{ practice_sessions : practised_in
   practice_sessions ||--o{ attempts : contains
   attempts ||--o{ media_assets : may_keep
-  attempts ||--o{ analysis_runs : analysed_by
+  attempts ||--o| analysis_runs : analysed_by
+  analysis_runs ||--o{ repetitions : found
   analysis_runs ||--o| analysis_jobs : executed_by
-  analysis_runs ||--o{ motion_segments : produces
-  analysis_runs ||--o{ analysis_metrics : produces
-  analysis_runs ||--o{ feedback_events : produces
   users ||--o{ reference_motions : owns
   reference_motions ||--o{ reference_versions : versioned_as
   reference_versions ||--o{ analysis_runs : compared_in
@@ -388,17 +437,15 @@ erDiagram
 
 | Milestone | Tables |
 |---|---|
-| v0.3 | analysis_runs, motion_segments, analysis_metrics |
-| v0.4 | feedback_events, feedback_deliveries |
+| v0.4 | feedback_deliveries |
 | v0.5 | analysis_jobs, outbox_events, deletion_jobs |
 | v0.6 | reference_motions, reference_versions, attempt_annotations |
-| v0.8 | personalization_records |
 
 ## Rules
 
 - The database enforces what must always be true. Application checks give friendlier errors but can be bypassed by a bug.
-- Pose sequences are stored as one file per clip, not a row per landmark. A 60-second clip at 30 frames per second would be 59,400 rows.
-- Results are never edited. A new engine version creates a new run.
+- Body positions are not stored (ADR-25). If that changes, use one file per clip, not a row per landmark. A 60-second clip at 30 frames per second would be 59,400 rows.
+- Results are never edited. Today an attempt has one run. Allowing one per engine version needs a migration when a saved video can be measured again.
 - Indexes are added for a known query, checked with `EXPLAIN ANALYZE`.
 - Released migrations are never changed. Fix them with a new one.
 
@@ -436,6 +483,10 @@ These need a sign-in token, and can also return 401 and 503:
 | `PUT /api/v1/assets/{id}/content` | 200; receives and checks the video | 403, 404, 408, 409, 422 |
 | `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
 | `DELETE /api/v1/assets/{id}` | 204 | 404 |
+| `POST /api/v1/attempts/{id}/analysis-runs` | 201; saves what the browser measured | 403, 404, 409, 422 |
+| `DELETE /api/v1/analysis-runs/{id}` | 204 | 404 |
+| `DELETE /api/v1/analysis-runs` | 204; deletes all of the user's measurements | |
+| `GET /api/v1/progress` | 200; the newest 100 results | |
 
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
@@ -456,6 +507,8 @@ Keys belong to one user. Deleting a session also forgets its key.
 
 Starting an attempt needs no key, because a session allows only one attempt at a time. A repeat returns 409 `ATTEMPT_IN_PROGRESS`. The practice page then discards the attempt it never heard about and tries once more. It does the same when finishing.
 
+Saving a result needs no key either, because an attempt has one result. The same result again returns the first. A different one returns 409 `RESULT_EXISTS`.
+
 ## Errors
 
 ```json
@@ -475,7 +528,7 @@ Clients branch on `code`, never on `message`. `retryable` tells the interface wh
 
 # 8. Async processing and reliability
 
-**Status: proposed for v0.5.** There is no queue or worker yet.
+**Status: proposed for v0.5.** There is no queue or worker. The browser does all the measuring today, so a queue would have nothing to do (ADR-28).
 
 Video analysis takes longer than a web request should, so the API records the work and a worker does it. PostgreSQL holds the truth. Redis only carries messages.
 
@@ -552,7 +605,7 @@ The owner comes from the token and is part of each database query, not a check a
 ### Camera
 
 - The camera opens only when the dancer asks, without sound, and closes on finishing or leaving.
-- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos, the server receives only that an attempt started and ended. A browser test checks that everything sent is small JSON.
+- The video stays in the browser tab's memory. Unless the dancer chooses to keep videos or save measurements, the server receives only the goal and when an attempt started and ended. A browser test checks that everything sent is small JSON.
 - Local test sign-in is a pasted token kept in `sessionStorage`, which any script on the page could read. The form exists only in development builds.
 
 ### Kept videos
@@ -563,6 +616,14 @@ The owner comes from the token and is part of each database query, not a check a
 - If the check itself breaks, the video is not kept, and the dancer is told to try again.
 - Files have random names, are served only to their owner, and are never cached.
 - The database row exists before the file, and the file is deleted before the row. A crash cannot leave a video that its owner is unable to find and delete.
+
+### Saved measurements
+
+- Off by default, and separate from keeping videos. The API refuses a result without this choice.
+- The request holds only the pliés and what measured them. Unknown fields are refused, so body positions cannot be sent by mistake.
+- The numbers come from the dancer's browser and are marked as such. The server can check that they are possible, not that they are true.
+- One result, or all of them, can be deleted. Turning the choice off does not delete earlier ones, and the page says so.
+- Live coaching and comparing two videos send nothing.
 
 ### Known gaps
 
@@ -576,7 +637,7 @@ The owner comes from the token and is part of each database query, not a check a
 
 ## Finding body positions (implemented)
 
-It happens on the dancer's device. Neither the video nor the positions are sent anywhere.
+It happens on the dancer's device. Neither the video nor the positions are sent for it.
 
 Versions 1.0 and later of the MediaPipe library report usage to Google, and its notice makes the app responsible for asking people's consent. Two measures avoid this: the version is fixed at 0.10.35, which has no such code, and a Content Security Policy in `index.html` lets scripts contact only our own server. A browser test checks that no other server is contacted and that the policy blocks one. Read the library's privacy notice before updating it.
 
@@ -625,9 +686,9 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 | Layer | Tool | What it proves today |
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
-| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. The browser's plié calculations give Python's answers for 12 shared movements. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. At desktop and phone width, in Chrome only |
+| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows. Results need permission, repeat safely, never change, and are erased even while one is being saved. Readiness detects a missing schema |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. The browser's plié calculations give Python's answers for 12 shared movements. Feedback, live cues, advice and alignment on made-up pliés, including the cases where nothing may be said. The live coach on a slow or failing device. Saving waits for permission and for the attempt to end. Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. Results are saved only after opting in, appear as progress and can be erased. The live coach counts a drawn dancer in front of a pretend camera. Two videos are compared without sending anything. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -638,6 +699,8 @@ Queue wait and processing time (v0.5). Frames processed and dropped, and peak me
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
 
 - **No real recordings.** Every test video is generated while the tests run. The test dancer is a drawing.
+
+- **Test clips are checked before use.** On 2026-12-25, a browser test counted 2 of 4 pliés on a heavily loaded computer. The filmed clip itself had holes of up to 0.7 seconds, and the app does not count across holes. The page now says when this happens. The tests film again if a clip has a hole, but never retry the app's answer.
 
 **Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 
@@ -684,12 +747,12 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
-| v0.3 | Plié phases and measurements | In progress: pliés are counted and measured in the browser, not saved, and not checked on real dancers |
-| v0.4 | Evidence-based feedback, live and after practice | Proposed |
+| v0.3 | Plié phases and measurements | In progress: works and can be saved; not checked on real dancers |
+| v0.4 | Evidence-based feedback, live and after practice | Works for plié; not reviewed by a teacher. Delivery history not built |
 | v0.5 | Reliable server analysis | Proposed |
-| v0.6 | References, DTW, performance review | Proposed |
-| v0.7 | Progress over compatible sessions | Proposed |
-| v0.8 | Personal recommendations | Proposed |
+| v0.6 | References, DTW, performance review | In progress: two videos can be compared. No reference library or performance review |
+| v0.7 | Progress over compatible sessions | Works for plié |
+| v0.8 | Personal recommendations | First version works; no feedback memory |
 | v1.0 | Public release | Proposed |
 
 ## v0.1 tasks
@@ -711,7 +774,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Task | Done |
 |---|---|
 | Users and token checking, with locally signed keys | Yes |
-| Profile, including retention choices that default to off | Yes. Raw video works fully; there is no derived data to keep yet |
+| Profile, including retention choices that default to off | Yes |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
 | Sign-in in the web page | Local test tokens only |
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
@@ -727,7 +790,7 @@ Steps to design then: migrate before release, use `/readyz` as the health check,
 | Find body positions in a recording | Yes, in the browser. Tested with a drawn figure in Chrome, not with real dancers |
 | Show results | Yes |
 | Fixtures shared by Python and the browser | Yes |
-| Store results, with permission | No |
+| Store results, with permission | Yes |
 | Technique registry file | No: waits for the second technique |
 | Check on real recordings made with permission | No |
 
@@ -765,7 +828,7 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 **ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
 
-**ADR-14: Hash links instead of a routing library.** The app has five pages, and one of them takes an ID. One small function still covers that. A router will be worth adding when pages nest or need query parameters.
+**ADR-14: Hash links instead of a routing library.** The app has seven pages. One takes an ID and one an optional suggestion. One small function still covers that. A router will be worth adding when pages nest.
 
 **ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
 
@@ -787,6 +850,16 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 
 **ADR-24: The plié calculations exist twice.** Running them on the server would mean sending body positions, which are private. The Python version stays because server analysis (v0.5) needs it. Cost: every change is made twice. The shared movements make a difference between the copies fail a test. Compiling one version to run in both places was considered, but it adds a build step for about 250 lines of arithmetic.
 
+**ADR-25: Save the pliés, not the body positions.** A result is four times and one angle per plié. That is enough for feedback and progress, and says much less about a person than their movements do. Cost: a better calculation cannot be applied to old attempts.
+
+**ADR-26: Feedback and advice run in the browser, from one set of rules.** They must also work when nothing is saved, so the rules have to exist there. Repeating them in Python would create two copies to keep equal. This differs from the specification, which puts these engines in the backend. They are plain functions without page or network code. Cost: server analysis, if it comes, would need to share or move them.
+
+**ADR-27: The live coach repeats the finished-recording calculation.** A separate live version could disagree with it. A recording is at most 60 seconds, so repeating the work four times a second is affordable. Cost: the work grows with the length of the recording.
+
+**ADR-28: No Redis or Celery yet.** The browser measures everything, so a queue would carry no work. It becomes useful if videos are analysed on the server. Cost: the reliability work planned for v0.5 is not done.
+
+**ADR-29: One request saves a browser result.** The specification creates an empty run first and then fills it in. That suits work that takes time. The browser already has the result, so two steps would only add a state in which the result is missing. Cost: server analysis will need its own request.
+
 ## Open questions
 
 | # | Question | Needed by |
@@ -795,6 +868,8 @@ Evidence is linked from where it lives: the audit, these diagrams, the decision 
 | 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |
+| 7 | Does the public demo need accounts, or can it run without storing anything? | v1.0 |
+| 8 | Is the v0.5 reliability work postponed or dropped? | v0.5 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 
 ## References

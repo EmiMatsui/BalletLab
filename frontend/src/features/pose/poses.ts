@@ -1,5 +1,11 @@
 /** Finds body positions in a finished video, on this device. */
 
+/**
+ * Saved with each result, because another model would measure differently. It names
+ * the model and the library version in package.json, and a test compares the two.
+ */
+export const POSE_MODEL = "mediapipe-full-0.10.35";
+
 /** Checks about every second frame of a normal video. */
 const MIN_GAP_MS = 60;
 /** The plié calculations need frames closer together than 250 ms. */
@@ -29,11 +35,19 @@ export class PoseError extends Error {}
 
 const LEGS = [23, 24, 25, 26, 27, 28]; // hips, knees, ankles
 
+/** Below this, a point is a guess. The plié settings use the same number. */
+export const MIN_VISIBILITY = 0.5;
+
 /** The same rule as PoseFrame.point in backend/motion_engine/pose.py. */
 export function isClear(mark: Landmark | undefined): mark is Landmark {
   return (
-    !!mark && mark.visibility >= 0.5 && mark.x >= 0 && mark.x <= 1 && mark.y >= 0 && mark.y <= 1
+    !!mark && mark.visibility >= MIN_VISIBILITY && mark.x >= 0 && mark.x <= 1 && mark.y >= 0 && mark.y <= 1
   );
+}
+
+/** One leg is enough to count pliés, for example from the side. */
+export function legVisible({ landmarks }: PoseFrame) {
+  return [[23, 25, 27], [24, 26, 28]].some((leg) => leg.every((id) => isClear(landmarks?.[id])));
 }
 
 /** Shares from 0 to 1 of the frames that were checked. */
@@ -153,6 +167,31 @@ async function openLandmarker(video: HTMLVideoElement) {
   }
 }
 
+type Landmarker = Awaited<ReturnType<typeof openLandmarker>>;
+
+function lookAt(model: Landmarker, video: HTMLVideoElement, ms: number): PoseFrame {
+  const [landmarks] = model.detectForVideo(video, ms).landmarks;
+  return {
+    timestampMs: ms,
+    landmarks: landmarks?.map(({ x, y, visibility }) => ({ x, y, visibility })) ?? null,
+  };
+}
+
+export interface LivePoses {
+  /** What is in the picture now. The time must be later than the last one. */
+  look: (ms: number) => PoseFrame;
+  close: () => void;
+}
+
+/** For a camera preview that is already playing. */
+export async function openLivePoses(video: HTMLVideoElement): Promise<LivePoses> {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    await new Promise((resolve) => video.addEventListener("loadeddata", resolve, { once: true }));
+  }
+  const model = await openLandmarker(video);
+  return { look: (ms) => lookAt(model, video, ms), close: () => model.close() };
+}
+
 /**
  * Plays the video out of sight and checks frames as they appear, which is much
  * faster than jumping to each one. It takes about as long as the video.
@@ -168,7 +207,7 @@ export async function findPoses(
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
-  let landmarker: Awaited<ReturnType<typeof openLandmarker>> | undefined;
+  let landmarker: Landmarker | undefined;
   try {
     await waitForPicture(video, url, signal);
     // Some recordings do not state their length (Infinity). Those are stopped at the limit.
@@ -177,13 +216,7 @@ export async function findPoses(
     const model = (landmarker = await openLandmarker(video));
     signal.throwIfAborted();
 
-    const look = (ms: number): PoseFrame => ({
-      timestampMs: ms,
-      landmarks:
-        model
-          .detectForVideo(video, ms)
-          .landmarks[0]?.map(({ x, y, visibility }) => ({ x, y, visibility })) ?? null,
-    });
+    const look = (ms: number) => lookAt(model, video, ms);
     const before = performance.now();
     const frames = [{ ...look(1), timestampMs: 0 }];
     const cost = performance.now() - before;

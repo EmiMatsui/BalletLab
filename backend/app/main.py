@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
 from app.api import health
-from app.api.v1 import assets, attempts, capabilities, sessions, techniques, users
+from app.api.v1 import analysis, assets, attempts, capabilities, sessions, techniques, users
 from app.core.auth import TokenVerifier
 from app.core.config import Settings
 from app.core.db import build_engine
@@ -35,6 +35,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(capabilities.router, prefix="/api/v1")
-    for module in (techniques, users, sessions, attempts, assets):
+    for module in (techniques, users, sessions, attempts, assets, analysis):
         app.include_router(module.router, prefix="/api/v1")
     return app

@@ -16,9 +16,9 @@ The numbered files are where edits are made. `Integrated_Technical_Design.md` is
 
 ## Where the project is
 
-v0.1 Foundation is **implemented**. In v0.2, the API for accounts, profiles, sessions and attempts camera practice, video upload, past sessions and settings are **implemented**. Real sign-in is not. Everything about poses, feedback, jobs and coaching is **proposed** and not built.
+v0.1 Foundation is **implemented**. Accounts, sessions, camera practice, video upload, past sessions and settings are **implemented**. So are measuring, feedback, live coaching, comparing two videos, progress and advice, for plié only. Real sign-in, server analysis, a reference library, recognition of other movements and public deployment are **proposed** and not built.
 
-There are no **measured** performance results yet.
+The measurements have been checked only on synthetic movement and drawings. There are no **measured** API performance results yet.
 
 ## Documents
 

@@ -32,6 +32,10 @@ These need a sign-in token, and can also return 401 and 503:
 | `PUT /api/v1/assets/{id}/content` | 200; receives and checks the video | 403, 404, 408, 409, 422 |
 | `GET /api/v1/assets/{id}/content` | 200, or 206 for part of it | 404 |
 | `DELETE /api/v1/assets/{id}` | 204 | 404 |
+| `POST /api/v1/attempts/{id}/analysis-runs` | 201; saves what the browser measured | 403, 404, 409, 422 |
+| `DELETE /api/v1/analysis-runs/{id}` | 204 | 404 |
+| `DELETE /api/v1/analysis-runs` | 204; deletes all of the user's measurements | |
+| `GET /api/v1/progress` | 200; the newest 100 results | |
 
 Someone else's resource returns the same 404 as one that does not exist. Repeating a change that has already happened returns 200. Unknown request fields are refused. The session list includes the number of attempts and kept videos, and the attempt list includes each kept video, so a page needs no request per item.
 
@@ -51,6 +55,8 @@ If the connection drops, the client cannot tell whether the session was created.
 Keys belong to one user. Deleting a session also forgets its key.
 
 Starting an attempt needs no key, because a session allows only one attempt at a time. A repeat returns 409 `ATTEMPT_IN_PROGRESS`. The practice page then discards the attempt it never heard about and tries once more. It does the same when finishing.
+
+Saving a result needs no key either, because an attempt has one result. The same result again returns the first. A different one returns 409 `RESULT_EXISTS`.
 
 ## Errors
 

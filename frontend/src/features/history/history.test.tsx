@@ -33,6 +33,7 @@ beforeEach(() => {
     listAttempts: vi.fn().mockResolvedValue({ items: attempts }),
     getVideo: vi.fn().mockResolvedValue(new Blob(["video"])),
     deleteVideo: vi.fn().mockResolvedValue(undefined),
+    deleteAnalysis: vi.fn().mockResolvedValue(undefined),
     deleteSession: vi.fn().mockResolvedValue(undefined),
     discardAttempt: vi.fn().mockResolvedValue({}),
     completeSession: vi.fn().mockResolvedValue({}),
@@ -125,6 +126,34 @@ test("deleting a video asks first, and cancelling deletes nothing", async () => 
   await vi.waitFor(() => expect(screen.queryByText(/Kept video:/)).not.toBeInTheDocument());
   expect(api.deleteVideo).toHaveBeenCalledWith("v1");
   expect(await screen.findByRole("heading", { name: "Attempt 1" })).toBeVisible();
+});
+
+const analysis = {
+  id: "r1",
+  created_at: "2026-12-20T10:05:00Z",
+  engine_version: "1",
+  legs: "both",
+  repetitions: [
+    { start_ms: 1000, bottom_start_ms: 1840, bottom_end_ms: 2000, end_ms: 3100, max_bend_deg: 58.2 },
+  ],
+};
+
+test("saved measurements are shown with where they came from, and can be deleted", async () => {
+  api.listAttempts?.mockResolvedValueOnce({ items: [{ ...attempts[0], analysis }, attempts[1]] });
+  openSession();
+  expect(await screen.findByRole("heading", { name: "1 plié found" })).toBeVisible();
+  const cells = screen.getAllByRole("cell").map((cell) => cell.textContent);
+  expect(cells).toEqual(["60°", "0.8 s", "0.2 s", "1.1 s"]);
+  expect(screen.getByText(/Measured in your browser on Dec 20, 2026.*version 1 /)).toBeVisible();
+  expect(screen.getByText(/not been checked against real dancers/)).toBeVisible();
+  click("Delete session");
+  expect(screen.getByText(/2 attempts, 1 saved result and 1 kept video will be/)).toBeVisible();
+  click("Cancel");
+  click("Delete measurements");
+  expect(api.deleteAnalysis).not.toHaveBeenCalled();
+  click("Yes, delete");
+  await vi.waitFor(() => expect(screen.queryByRole("table")).not.toBeInTheDocument());
+  expect(api.deleteAnalysis).toHaveBeenCalledWith("r1");
 });
 
 test("deleting a session says what is lost and returns to the list", async () => {

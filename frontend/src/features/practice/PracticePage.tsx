@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInProblem, type UserApi } from "../../services/api";
+import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInProblem, type ProfileUpdate, type UserApi } from "../../services/api";
+import { describeFocus, type Focus, MIN_PLIES, type Plie } from "../coach/feedback";
+import { LiveCoach } from "../coach/LiveCoach";
+import { canSpeak } from "../coach/speech";
+import type { Legs } from "../pose/plie";
 import { PoseReview } from "../pose/PoseReview";
+import { toResult } from "../pose/saved";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
 import { KeepVideo } from "./KeepVideo";
+import { SaveResults } from "./SaveResults";
 import { type Recording, startRecording } from "./recorder";
 import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "./videoFile";
 
@@ -32,23 +38,38 @@ type Phase =
 
 interface Props {
   api: UserApi;
+  /** Suggested on the Progress page. The dancer can still change it. */
+  focus?: Focus | null;
   onSignedOut: (reason: string) => void;
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export function PracticePage({ api, onSignedOut }: Props) {
+export function PracticePage({ api, focus = null, onSignedOut }: Props) {
   const [phase, setPhase] = useState<Phase>({ name: "setup" });
   const [problem, setProblem] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(focus ? describeFocus(focus).goal : "");
+  const [coaching, setCoaching] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [measured, setMeasured] = useState<
+    { attemptId: string; legs: Legs | null; plies: Plie[] }[]
+  >([]);
+  const [usedFocus, setUsedFocus] = useState(focus);
+  const coachSettled = useRef(false);
+  const onCoachSettled = useCallback((settled: boolean) => {
+    coachSettled.current = settled;
+  }, []);
+  const preview = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
   const [attempts, setAttempts] = useState(0);
   // Unknown until loaded. Unknown means nothing is sent.
   const [limits, setLimits] = useState<Capabilities["video"] | null>(null);
   const [keep, setKeep] = useState(false);
+  const [keepResults, setKeepResults] = useState(false);
   const [goals, setGoals] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [savingResults, setSavingResults] = useState(false);
   const [finishing, setFinishing] = useState(false);
 
   // Things that must be released on leaving, whatever phase the page is in.
@@ -111,9 +132,11 @@ export function PracticePage({ api, onSignedOut }: Props) {
         setLimits(capabilities.video);
         setGoals(profile.goals);
         setKeep(capabilities.video.storage && profile.keep_raw_video);
+        setKeepResults(profile.keep_derived_data);
+        setSpeaking(profile.spoken_cues && canSpeak());
       },
       () => {
-        if (current) setProblem("Your settings could not be loaded. Videos will not be sent.");
+        if (current) setProblem("Your settings could not be loaded. Nothing will be saved except your attempts.");
       },
     );
     return () => {
@@ -235,12 +258,15 @@ export function PracticePage({ api, onSignedOut }: Props) {
     }
   };
 
-  const changeKeep = async (wanted: boolean) => {
+  const changeChoice = async (change: Pick<ProfileUpdate, "keep_raw_video" | "keep_derived_data" | "spoken_cues">) => {
     setBusy(true);
     setProblem("");
     try {
-      const profile = await api.updateProfile({ keep_raw_video: wanted });
-      if (held.current.open) setKeep(profile.keep_raw_video);
+      const profile = await api.updateProfile(change);
+      if (!held.current.open) return;
+      if ("keep_raw_video" in change) setKeep(profile.keep_raw_video);
+      if ("spoken_cues" in change) setSpeaking(profile.spoken_cues);
+      if ("keep_derived_data" in change) setKeepResults(profile.keep_derived_data);
     } catch (error) {
       if (held.current.open) fail(error, phase);
     } finally {
@@ -300,6 +326,8 @@ export function PracticePage({ api, onSignedOut }: Props) {
     let left = COUNTDOWN_S;
     setPhase({ name: "countdown", left });
     held.current.timer = window.setInterval(() => {
+      // Wait at the first number, or the first pliés would not be counted.
+      if (coaching && left === COUNTDOWN_S && !coachSettled.current) return;
       left -= 1;
       if (left > 0) {
         setPhase({ name: "countdown", left });
@@ -308,6 +336,14 @@ export function PracticePage({ api, onSignedOut }: Props) {
         void recordAttempt();
       }
     }, 1000);
+  };
+
+  /** The last attempt with enough pliés, seen from the same side. */
+  const previousTo = (attemptId: string) => {
+    const legs = measured.find((m) => m.attemptId === attemptId)?.legs;
+    return measured.findLast(
+      (m) => m.attemptId !== attemptId && m.legs === legs && m.plies.length >= MIN_PLIES,
+    )?.plies;
   };
 
   const backToReady = () => {
@@ -345,6 +381,13 @@ export function PracticePage({ api, onSignedOut }: Props) {
       setFinishing(false);
     }
   };
+
+  // Following another link to this page must not lose a recording, so the page stays
+  // and only takes over the suggestion, if practice has not started.
+  if (focus !== usedFocus) {
+    setUsedFocus(focus);
+    if (focus && phase.name === "setup" && !started) setGoal(describeFocus(focus).goal);
+  }
 
   const showPreview = ["ready", "countdown", "starting", "recording"].includes(phase.name);
 
@@ -384,7 +427,7 @@ export function PracticePage({ api, onSignedOut }: Props) {
                 type="checkbox"
                 checked={keep}
                 disabled={busy}
-                onChange={(event) => void changeKeep(event.target.checked)}
+                onChange={(event) => void changeChoice({ keep_raw_video: event.target.checked })}
               />
               <span>
                 Keep my videos on the server
@@ -395,8 +438,58 @@ export function PracticePage({ api, onSignedOut }: Props) {
               </span>
             </label>
           )}
+          {limits && (
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={keepResults}
+                disabled={busy}
+                onChange={(event) => void changeChoice({ keep_derived_data: event.target.checked })}
+              />
+              <span>
+                Save my plié measurements
+                <span className="detail">
+                  {" "}
+                  Saves the number of pliés, how far your knees bent, the times, and which legs were
+                  measured. Not your video or body positions.
+                </span>
+              </span>
+            </label>
+          )}
           <h2>Record</h2>
           <p>Place the camera so your whole body, from head to feet, is in the picture.</p>
+          <label className="choice">
+            <input
+              type="checkbox"
+              checked={coaching}
+              onChange={(event) => setCoaching(event.target.checked)}
+            />
+            <span>
+              Coach me while I record
+              <span className="detail">
+                {" "}
+                Counts your pliés and makes short remarks. It runs on this device, and loads about 20
+                MB the first time.
+              </span>
+            </span>
+          </label>
+          {coaching && limits && canSpeak() && (
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={speaking}
+                disabled={busy}
+                onChange={(event) => void changeChoice({ spoken_cues: event.target.checked })}
+              />
+              <span>
+                Say it out loud
+                <span className="detail">
+                  {" "}
+                  Uses an English voice on this device. If there is none, remarks are only shown.
+                </span>
+              </span>
+            </label>
+          )}
           <button disabled={busy} onClick={() => void turnOnCamera()}>
             Turn on camera
           </button>
@@ -446,9 +539,19 @@ export function PracticePage({ api, onSignedOut }: Props) {
               muted
               playsInline
               ref={(element) => {
+                preview.current = element;
                 if (element && element.srcObject !== stream) element.srcObject = stream;
               }}
             />
+            {coaching && (
+              <LiveCoach
+                preview={preview}
+                recording={phase.name === "recording"}
+                goal={goal.trim() || null}
+                speak={speaking}
+                onSettled={onCoachSettled}
+              />
+            )}
             {phase.name === "countdown" && (
               <p className="countdown" role="status" aria-label={`Recording in ${phase.left}`}>
                 {phase.left}
@@ -484,6 +587,11 @@ export function PracticePage({ api, onSignedOut }: Props) {
                 <button className="secondary" onClick={backToReady}>
                   Discard
                 </button>
+                {coaching && canSpeak() && (
+                  <button className="secondary" onClick={() => setSpeaking(!speaking)}>
+                    {speaking ? "Mute the voice" : "Turn on the voice"}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -497,6 +605,28 @@ export function PracticePage({ api, onSignedOut }: Props) {
             key={phase.url}
             url={phase.url}
             maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
+            goal={goal.trim() || null}
+            previous={previousTo(phase.attemptId)}
+            onMeasured={({ problem: none, legs, repetitions }) => {
+              if (none) return;
+              const found = { attemptId: phase.attemptId, legs, plies: repetitions };
+              setMeasured((all) => [...all, found]);
+            }}
+            after={(analysis) => {
+              const result = toResult(analysis);
+              if (!keepResults) return <p className="detail">Your measurements are not saved.</p>;
+              if (!result) return <p className="detail">There was nothing to save.</p>;
+              // The server accepts results only for an attempt it knows has ended.
+              if (phase.save !== "saved") return null;
+              return (
+                <SaveResults
+                  api={api}
+                  attemptId={phase.attemptId}
+                  analysis={analysis}
+                  onBusy={setSavingResults}
+                />
+              );
+            }}
           />
           {phase.source === "camera" && (
             <p className="detail">
@@ -527,17 +657,17 @@ export function PracticePage({ api, onSignedOut }: Props) {
             ) : (
               <>
                 {phase.source === "camera" ? (
-                  <button disabled={busy || phase.save === "saving"} onClick={startCountdown}>
+                  <button disabled={busy || savingResults || phase.save === "saving"} onClick={startCountdown}>
                     Record again
                   </button>
                 ) : (
-                  <button disabled={busy || phase.save === "saving"} onClick={backToSetup}>
+                  <button disabled={busy || savingResults || phase.save === "saving"} onClick={backToSetup}>
                     Another attempt
                   </button>
                 )}
                 <button
                   className="secondary"
-                  disabled={busy || phase.save === "saving"}
+                  disabled={busy || savingResults || phase.save === "saving"}
                   onClick={() => void finish()}
                 >
                   Finish practice

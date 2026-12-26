@@ -3,9 +3,9 @@
 | Layer | Tool | What it proves today |
 |---|---|---|
 | Unit | Pytest | Token checks and forgeries, error format, request IDs, safe logs, honest capabilities, contract file is current. Plié phases and counts on synthetic movement, and refusing to measure when the dancer is missing, sitting, cut off or moving one leg |
-| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows, readiness detects a missing schema |
-| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. The browser's plié calculations give Python's answers for 12 shared movements. Loading, success, outage with retry, non-JSON errors |
-| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. At desktop and phone width, in Chrome only |
+| Integration | Pytest with PostgreSQL | Keeping and deleting videos, consent withdrawn or session deleted during an upload, limits. Ownership between two users, session and attempt rules, simultaneous and repeated requests, paging. Migrations go up and down and match the models, constraints reject bad rows. Results need permission, repeat safely, never change, and are erased even while one is being saved. Readiness detects a missing schema |
+| Front end | Vitest | Camera problems, countdown, time limit, leaving at awkward moments, failed saves, sign-in. History, deleting with confirmation, settings. Drawing body positions, hidden points, cancelling. The browser's plié calculations give Python's answers for 12 shared movements. Feedback, live cues, advice and alignment on made-up pliés, including the cases where nothing may be said. The live coach on a slow or failing device. Saving waits for permission and for the attempt to end. Loading, success, outage with retry, non-JSON errors |
+| End to end | Playwright | The page shows data from PostgreSQL. A generated camera picture is recorded and played back, and no video is uploaded. Blocked access is explained. A generated clip is sent only after opting in, and comes back identical. An answer lost on the way back does not create a second session or block the practice. Body positions are found in a drawn figure whose knees are bent 60 degrees, nobody is found in an empty picture, and no other server is contacted. Two drawn pliés of different depth and speed are counted and measured. Results are saved only after opting in, appear as progress and can be erased. The live coach counts a drawn dancer in front of a pretend camera. Two videos are compared without sending anything. At desktop and phone width, in Chrome only |
 
 ## Choices
 
@@ -16,6 +16,8 @@
 - **Races are staged, not hoped for.** An early test sent simultaneous requests and passed even with the lock removed. The current tests hold a database lock until the competing requests are waiting.
 
 - **No real recordings.** Every test video is generated while the tests run. The test dancer is a drawing.
+
+- **Test clips are checked before use.** On 2026-12-25, a browser test counted 2 of 4 pliés on a heavily loaded computer. The filmed clip itself had holes of up to 0.7 seconds, and the app does not count across holes. The page now says when this happens. The tests film again if a clip has a hole, but never retry the app's answer.
 
 **Unexplained:** on 2026-12-23 a valid clip was refused once while the computer was heavily loaded. It did not happen again in 48 direct checks and 96 further tests. The code then reported every checker failure as a damaged video. It now separates the two and logs the reason.
 

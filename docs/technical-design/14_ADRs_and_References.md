@@ -28,7 +28,7 @@
 
 **ADR-13: Recordings stay in browser memory.** The dancer can review and retry without giving up the video, and no storage is needed. Cost: a reload loses it, and memory limits recording to 60 seconds.
 
-**ADR-14: Hash links instead of a routing library.** The app has five pages, and one of them takes an ID. One small function still covers that. A router will be worth adding when pages nest or need query parameters.
+**ADR-14: Hash links instead of a routing library.** The app has seven pages. One takes an ID and one an optional suggestion. One small function still covers that. A router will be worth adding when pages nest.
 
 **ADR-15: Uploads go through the API to local disk.** It is simple, free and private. The specification also lists `/assets/{id}/complete` and `/download-url`, which suit a storage service that browsers talk to directly. They will be added if v1.0 uses one. Cost: the API carries the video traffic.
 
@@ -50,6 +50,16 @@
 
 **ADR-24: The plié calculations exist twice.** Running them on the server would mean sending body positions, which are private. The Python version stays because server analysis (v0.5) needs it. Cost: every change is made twice. The shared movements make a difference between the copies fail a test. Compiling one version to run in both places was considered, but it adds a build step for about 250 lines of arithmetic.
 
+**ADR-25: Save the pliés, not the body positions.** A result is four times and one angle per plié. That is enough for feedback and progress, and says much less about a person than their movements do. Cost: a better calculation cannot be applied to old attempts.
+
+**ADR-26: Feedback and advice run in the browser, from one set of rules.** They must also work when nothing is saved, so the rules have to exist there. Repeating them in Python would create two copies to keep equal. This differs from the specification, which puts these engines in the backend. They are plain functions without page or network code. Cost: server analysis, if it comes, would need to share or move them.
+
+**ADR-27: The live coach repeats the finished-recording calculation.** A separate live version could disagree with it. A recording is at most 60 seconds, so repeating the work four times a second is affordable. Cost: the work grows with the length of the recording.
+
+**ADR-28: No Redis or Celery yet.** The browser measures everything, so a queue would carry no work. It becomes useful if videos are analysed on the server. Cost: the reliability work planned for v0.5 is not done.
+
+**ADR-29: One request saves a browser result.** The specification creates an empty run first and then fills it in. That suits work that takes time. The browser already has the result, so two steps would only add a state in which the result is missing. Cost: server analysis will need its own request.
+
 ## Open questions
 
 | # | Question | Needed by |
@@ -58,6 +68,8 @@
 | 2 | Has any old Render service been switched off in the Render dashboard? | Before merging |
 | 3 | Supabase Auth, or another provider? | v0.2 |
 | 5 | Which test device defines "15 FPS"? | v0.3 |
+| 7 | Does the public demo need accounts, or can it run without storing anything? | v1.0 |
+| 8 | Is the v0.5 reliability work postponed or dropped? | v0.5 |
 | 6 | Who can review feedback rules as a qualified teacher? | v0.4 |
 
 ## References

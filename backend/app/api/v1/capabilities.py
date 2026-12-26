@@ -24,9 +24,9 @@ def get_capabilities(request: Request) -> Capabilities:
             max_seconds=settings.max_video_seconds,
         ),
         practice_modes=[
-            PracticeMode(id="technique_lab", name="Technique Lab", available=False),
+            PracticeMode(id="technique_lab", name="Technique Lab", available=True),
             PracticeMode(id="performance_review", name="Performance Review", available=False),
-            PracticeMode(id="reference_comparison", name="Reference Comparison", available=False),
-            PracticeMode(id="progress_review", name="Progress Review", available=False),
+            PracticeMode(id="reference_comparison", name="Reference Comparison", available=True),
+            PracticeMode(id="progress_review", name="Progress Review", available=True),
         ],
     )

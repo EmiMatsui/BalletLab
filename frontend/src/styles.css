@@ -80,3 +80,42 @@ th, td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; vertical-align: bot
 thead th { color: var(--muted); font-size: 0.875rem; }
 .plies { margin: 1.25rem 0; }
 .plies .detail { max-width: 40rem; margin-top: 0.5rem; }
+
+.watch { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.inline { min-height: 2.75rem; margin: 0; padding: 0; color: var(--accent); background: none; font-weight: 400; text-decoration: underline; }
+.feedback { margin: 1.25rem 0; max-width: 40rem; }
+.feedback ul, .evidence { list-style: disc; margin: 0.5rem 0; padding-left: 1.25rem; }
+.feedback .next { margin: 0.75rem 0; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.count { position: absolute; top: 0.5rem; right: 0.75rem; color: #fff; font-size: min(22vw, 8rem); font-weight: 700; line-height: 1; text-shadow: 0 0 1rem #000, 0 0 0.25rem #000; font-variant-numeric: tabular-nums; }
+.cue { position: absolute; bottom: 0.75rem; left: 0.75rem; right: 0.75rem; text-align: center; color: #fff; font-size: min(6vw, 2rem); font-weight: 600; text-shadow: 0 0 0.5rem #000, 0 0 0.25rem #000; }
+
+.timeline { max-width: 40rem; margin: 1.25rem 0; }
+.phases { display: flex; height: 2.75rem; border-radius: 4px; overflow: hidden; cursor: pointer; border: 1px solid var(--line); }
+.ready { background: var(--surface); }
+.descending, .ascending { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.bottom { background: var(--accent); }
+.unknown { background: repeating-linear-gradient(45deg, var(--line) 0 3px, var(--surface) 3px 7px); }
+.key { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.5rem; color: var(--muted); font-size: 0.875rem; }
+.key span { display: inline-block; width: 0.875rem; height: 0.875rem; vertical-align: -0.1rem; border: 1px solid var(--line); }
+
+:root { --yours: light-dark(#257de0, #338ced); --reference: light-dark(#f47230, #e76624); }
+figure { margin: 1.25rem 0; }
+figcaption { display: flex; flex-direction: column; }
+figure svg { display: block; width: 100%; height: auto; }
+figure svg text { fill: var(--muted); font-size: 12px; }
+.grid { stroke: var(--line); stroke-width: 1; }
+.line { fill: none; stroke: var(--yours); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--yours); stroke: var(--surface); stroke-width: 2; }
+.reference .line { stroke: var(--reference); }
+.reference .dot { fill: var(--reference); }
+.trends { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.trends figure, .curves { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; }
+.curves figcaption { flex-direction: row; flex-wrap: wrap; gap: 0 1.25rem; }
+.key-line::before { content: ""; display: inline-block; width: 1.25rem; height: 3px; margin-right: 0.4rem; vertical-align: middle; background: var(--yours); }
+.key-line.reference::before { background: var(--reference); }
+.pair { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+.pair .stage { margin-top: 0.5rem; }
+input[type="range"] { padding: 0; max-width: none; accent-color: var(--accent); }
+.wide { overflow-x: auto; }
+summary { min-height: 2.75rem; line-height: 2.75rem; color: var(--accent); cursor: pointer; }
+summary:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }

@@ -8,6 +8,12 @@ import {
   type Technique,
 } from "../services/api";
 
+const MODE_LINKS: Partial<Record<PracticeMode["id"], string>> = {
+  technique_lab: "#/practice",
+  reference_comparison: "#/compare",
+  progress_review: "#/progress",
+};
+
 const MODE_DESCRIPTIONS: Record<PracticeMode["id"], string> = {
   technique_lab: "Practice one movement at a time, starting with plié.",
   performance_review: "Look back over a sequence, moment by moment.",
@@ -79,8 +85,8 @@ export function HomePage() {
           <section aria-labelledby="record">
             <h2 id="record">Record a practice</h2>
             <p>
-              Film yourself, watch it back, and have your pliés counted and measured on your device.
-              Feedback is not built yet.
+              Film your pliés. The coach counts and measures them on your device, tells you what was
+              steady and what varied, and suggests one thing to try next.
             </p>
             <a className="button" href="#/practice">
               Open the camera screen
@@ -94,7 +100,13 @@ export function HomePage() {
             <ul className="modes">
               {state.modes.map((mode) => (
                 <li key={mode.id}>
-                  <h3>{mode.name}</h3>
+                  <h3>
+                    {mode.available && MODE_LINKS[mode.id] ? (
+                      <a href={MODE_LINKS[mode.id]}>{mode.name}</a>
+                    ) : (
+                      mode.name
+                    )}
+                  </h3>
                   <p>{MODE_DESCRIPTIONS[mode.id]}</p>
                   <p className="detail">{mode.available ? "Available" : "Not built yet"}</p>
                 </li>

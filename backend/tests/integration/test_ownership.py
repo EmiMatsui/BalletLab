@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import sign_in
+from tests.integration.test_analysis import RESULT
 
 pytestmark = pytest.mark.integration
 
@@ -24,11 +25,16 @@ def test_other_users_resources_look_exactly_like_missing_ones(
     ).json()
     client.patch(f"/api/v1/attempts/{attempt['id']}", headers=ALICE, json={"status": "completed"})
     attempt = client.get(f"{session}/attempts", headers=ALICE).json()["items"][0]
+    consents = {"keep_raw_video": True, "keep_derived_data": True}
     for user in (ALICE, BOB):  # so that only ownership can be the reason for refusing Bob
-        client.patch("/api/v1/users/me/profile", headers=user, json={"keep_raw_video": True})
+        client.patch("/api/v1/users/me/profile", headers=user, json=consents)
     announced = {"content_type": "video/mp4", "size_bytes": 5}
     assets = f"/api/v1/attempts/{attempt['id']}/assets"
     asset = client.post(assets, headers=ALICE, json=announced).json()
+    runs = f"/api/v1/attempts/{attempt['id']}/analysis-runs"
+    run = client.post(runs, headers=ALICE, json=RESULT).json()
+    attempt = client.get(f"{session}/attempts", headers=ALICE).json()["items"][0]
+    assert attempt["analysis"] == run
     before = client.get(session, headers=ALICE).json()
     missing = "00000000-0000-0000-0000-000000000000"
 
@@ -44,6 +50,8 @@ def test_other_users_resources_look_exactly_like_missing_ones(
         ("PUT", "/api/v1/assets/{asset}/content", None),
         ("GET", "/api/v1/assets/{asset}/content", None),
         ("DELETE", "/api/v1/assets/{asset}", None),
+        ("POST", "/api/v1/attempts/{attempt}/analysis-runs", RESULT),
+        ("DELETE", "/api/v1/analysis-runs/{analysis_run}", None),
     ]
     # If a new endpoint takes an ID, it must be added to the list above.
     with_ids = {
@@ -55,8 +63,10 @@ def test_other_users_resources_look_exactly_like_missing_ones(
     assert with_ids == {(method, path) for method, path, _ in requests}
 
     for method, path, body in requests:
-        theirs = path.format(session=session_id, attempt=attempt["id"], asset=asset["id"])
-        nobodys = path.format(session=missing, attempt=missing, asset=missing)
+        ids = {"session": session_id, "attempt": attempt["id"], "asset": asset["id"]}
+        ids["analysis_run"] = run["id"]
+        theirs = path.format(**ids)
+        nobodys = path.format(**dict.fromkeys(ids, missing))
         answers = [client.request(method, p, headers=BOB, json=body) for p in (theirs, nobodys)]
         assert [a.status_code for a in answers] == [404, 404], f"{method} {path}"
         assert answers[0].json()["error"] == answers[1].json()["error"]

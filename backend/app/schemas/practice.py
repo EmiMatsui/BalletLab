@@ -4,6 +4,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from app.schemas.analysis import AnalysisOut
 from app.schemas.media import AssetOut
 from app.schemas.users import Goal
 
@@ -82,6 +83,7 @@ class AttemptOut(BaseModel):
 
 class AttemptDetail(AttemptOut):
     video: AssetOut | None
+    analysis: AnalysisOut | None
 
 
 class AttemptList(BaseModel):

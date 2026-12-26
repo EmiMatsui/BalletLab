@@ -36,3 +36,16 @@ test("a malformed session address falls back to home", () => {
   go("#/sessions/../users");
   expect(screen.getByRole("heading", { level: 1, name: "Ballet Lab" })).toBeVisible();
 });
+
+test("the menu link to the page you are on does not start it again", async () => {
+  const answer = { items: [], goals: [], video: { max_bytes: 1, max_seconds: 60 } };
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json(answer))));
+  render(<App />);
+  go("#/practice?focus=tempo");
+  const goal = await screen.findByLabelText(/work on/);
+  expect(goal).toHaveValue("Keep a steady tempo");
+  fireEvent.change(goal, { target: { value: "My own words" } });
+  go("#/practice");
+  expect(screen.getByLabelText(/work on/)).toHaveValue("My own words");
+  expect(screen.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
+});

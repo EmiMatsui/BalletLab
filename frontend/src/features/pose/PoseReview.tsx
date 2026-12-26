@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { analysePlie, type PlieAnalysis, SETTINGS } from "./plie";
+import type { Plie } from "../coach/feedback";
 import { PlieResults } from "./PlieResults";
-import { coverage, findPoses, frameAt, isClear, PoseError, type PoseFrame, type Poses } from "./poses";
-
-const BONES = [
-  [11, 12], [11, 23], [12, 24], [23, 24], // body
-  [11, 13], [13, 15], [12, 14], [14, 16], // arms
-  [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32], // legs
-] as const;
-const JOINTS = [...new Set(BONES.flat())];
+import { Skeleton } from "./Skeleton";
+import { coverage, findPoses, frameAt, PoseError, type PoseFrame, type Poses } from "./poses";
 
 type State =
   | { name: "idle" }
@@ -18,8 +13,20 @@ type State =
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
+interface Props {
+  url: string;
+  maxSeconds: number;
+  goal?: string | null;
+  /** The attempt before this one, to compare with. */
+  previous?: Plie[] | undefined;
+  /** Called once, when the video has been measured. */
+  onMeasured?: (analysis: PlieAnalysis) => void;
+  /** What to show below the measurements, such as whether they were saved. */
+  after?: (analysis: PlieAnalysis) => ReactNode;
+}
+
 /** Plays a video and, when asked, draws the body positions found in it. */
-export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: number }) {
+export function PoseReview({ url, maxSeconds, goal = null, previous, onMeasured, after }: Props) {
   const [state, setState] = useState<State>({ name: "idle" });
   const [frame, setFrame] = useState<PoseFrame>();
   const player = useRef<HTMLVideoElement>(null);
@@ -48,13 +55,23 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
         if (!controller.signal.aborted) setState({ name: "working", share });
       });
       if (!controller.signal.aborted) {
-        setState({ name: "done", poses: found, analysis: analysePlie(found) });
+        const analysis = analysePlie(found);
+        setState({ name: "done", poses: found, analysis });
+        onMeasured?.(analysis);
       }
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof PoseError ? error.message : "Something went wrong.";
       setState({ name: "failed", message });
     }
+  };
+
+  const seek = (ms: number) => {
+    const video = player.current;
+    if (!video) return;
+    video.currentTime = ms / 1000;
+    video.scrollIntoView({ block: "nearest" });
+    video.play().catch(() => undefined); // it can still be started by hand
   };
 
   const cancel = () => {
@@ -66,7 +83,7 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
     <>
       <div className="stage">
         <video ref={player} src={url} controls playsInline aria-label="Your video" />
-        {poses && frame?.landmarks && <Skeleton poses={poses} landmarks={frame.landmarks} />}
+        {poses && frame?.landmarks && <Skeleton width={poses.width} height={poses.height} landmarks={frame.landmarks} />}
       </div>
       {state.name === "idle" && (
         <>
@@ -99,7 +116,10 @@ export function PoseReview({ url, maxSeconds }: { url: string; maxSeconds: numbe
       {state.name === "done" && (
         <>
           <Coverage poses={state.poses} />
-          {coverage(state.poses).body > 0 && <PlieResults analysis={state.analysis} />}
+          {coverage(state.poses).body > 0 && (
+            <PlieResults analysis={state.analysis} goal={goal} previous={previous} onSeek={seek} />
+          )}
+          {after?.(state.analysis)}
         </>
       )}
     </>
@@ -129,42 +149,5 @@ function Coverage({ poses }: { poses: Poses }) {
         </p>
       )}
     </div>
-  );
-}
-
-function Skeleton({ poses, landmarks }: { poses: Poses; landmarks: PoseFrame["landmarks"] & object }) {
-  const { width, height } = poses;
-  const point = (id: number) => {
-    const mark = landmarks[id];
-    return isClear(mark) ? { x: mark.x * width, y: mark.y * height } : null;
-  };
-  const unit = Math.max(width, height) / 300;
-  // An SVG fits its box the same way as the video, so the two stay aligned.
-  return (
-    <svg className="skeleton" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      {["#000", "#ffd84d"].map((color, i) =>
-        BONES.map(([from, to]) => {
-          const [a, b] = [point(from), point(to)];
-          return (
-            a && b && (
-              <line
-                key={`${color}-${from}-${to}`}
-                x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                stroke={color}
-                strokeWidth={unit * (i ? 1.2 : 2.4)}
-              />
-            )
-          );
-        }),
-      )}
-      {JOINTS.map((id) => {
-        const p = point(id);
-        return (
-          p && (
-            <circle key={id} data-joint={id} cx={p.x} cy={p.y} r={unit * 1.8} fill="#ffd84d" stroke="#000" />
-          )
-        );
-      })}
-    </svg>
   );
 }

@@ -30,8 +30,13 @@ def test_capabilities_do_not_advertise_unbuilt_features(offline_client: TestClie
     assert body["profile"] == "full_local"
     assert body["analysis"] == {"browser": True, "server": False}
     assert body["video"]["storage"] is False
-    assert len(body["practice_modes"]) == 4
-    assert not any(mode["available"] for mode in body["practice_modes"])
+    available = {mode["id"]: mode["available"] for mode in body["practice_modes"]}
+    assert available == {
+        "technique_lab": True,
+        "performance_review": False,
+        "reference_comparison": True,
+        "progress_review": True,
+    }
 
 
 def test_safe_request_id_is_echoed_in_header_and_error_body(offline_client: TestClient) -> None:

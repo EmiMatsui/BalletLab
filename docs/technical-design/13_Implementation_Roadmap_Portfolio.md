@@ -4,12 +4,12 @@
 |---|---|---|
 | v0.1 | Tested foundation from database to browser | Implemented locally; CI not yet run on GitHub |
 | v0.2 | Sign in, record or upload an attempt, choose retention | In progress: Real sign-in remains |
-| v0.3 | Plié phases and measurements | In progress: pliés are counted and measured in the browser, not saved, and not checked on real dancers |
-| v0.4 | Evidence-based feedback, live and after practice | Proposed |
+| v0.3 | Plié phases and measurements | In progress: works and can be saved; not checked on real dancers |
+| v0.4 | Evidence-based feedback, live and after practice | Works for plié; not reviewed by a teacher. Delivery history not built |
 | v0.5 | Reliable server analysis | Proposed |
-| v0.6 | References, DTW, performance review | Proposed |
-| v0.7 | Progress over compatible sessions | Proposed |
-| v0.8 | Personal recommendations | Proposed |
+| v0.6 | References, DTW, performance review | In progress: two videos can be compared. No reference library or performance review |
+| v0.7 | Progress over compatible sessions | Works for plié |
+| v0.8 | Personal recommendations | First version works; no feedback memory |
 | v1.0 | Public release | Proposed |
 
 ## v0.1 tasks
@@ -31,7 +31,7 @@
 | Task | Done |
 |---|---|
 | Users and token checking, with locally signed keys | Yes |
-| Profile, including retention choices that default to off | Yes. Raw video works fully; there is no derived data to keep yet |
+| Profile, including retention choices that default to off | Yes |
 | Sessions and attempts, with two-user tests on every endpoint | Yes, API only |
 | Sign-in in the web page | Local test tokens only |
 | Camera preview, recording and replay, including denied permission | Yes, for Plié. Tested in Chrome with a generated picture |
@@ -47,7 +47,7 @@
 | Find body positions in a recording | Yes, in the browser. Tested with a drawn figure in Chrome, not with real dancers |
 | Show results | Yes |
 | Fixtures shared by Python and the browser | Yes |
-| Store results, with permission | No |
+| Store results, with permission | Yes |
 | Technique registry file | No: waits for the second technique |
 | Check on real recordings made with permission | No |
 

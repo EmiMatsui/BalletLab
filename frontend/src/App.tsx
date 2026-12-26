@@ -1,5 +1,8 @@
 import { type ReactNode, useSyncExternalStore } from "react";
 import { SignIn } from "./features/auth/SignIn";
+import { type Focus, isFocus } from "./features/coach/feedback";
+import { ProgressPage } from "./features/coach/ProgressPage";
+import { ComparePage } from "./features/compare/ComparePage";
 import { SessionPage } from "./features/history/SessionPage";
 import { SessionsPage } from "./features/history/SessionsPage";
 import { HomePage } from "./features/HomePage";
@@ -12,11 +15,13 @@ type SignedInPage = (api: UserApi, onSignedOut: (reason: string) => void) => Rea
 const LINKS = [
   { href: "#/", label: "Home" },
   { href: "#/practice", label: "Practice" },
+  { href: "#/progress", label: "Progress" },
+  { href: "#/compare", label: "Compare" },
   { href: "#/sessions", label: "Past sessions" },
   { href: "#/settings", label: "Settings" },
 ];
 
-function findPage(route: string): SignedInPage | null {
+function findPage(route: string, focus: Focus | null): SignedInPage | null {
   const session = /^#\/sessions\/([0-9a-f-]{36})$/.exec(route)?.[1];
   if (session) {
     return (api, out) => (
@@ -25,7 +30,11 @@ function findPage(route: string): SignedInPage | null {
   }
   switch (route) {
     case "#/practice":
-      return (api, out) => <PracticePage api={api} onSignedOut={out} />;
+      return (api, out) => <PracticePage api={api} focus={focus} onSignedOut={out} />;
+    case "#/progress":
+      return (api, out) => <ProgressPage api={api} onSignedOut={out} />;
+    case "#/compare":
+      return () => <ComparePage />;
     case "#/sessions":
       return (api, out) => <SessionsPage api={api} onSignedOut={out} />;
     case "#/settings":
@@ -42,8 +51,10 @@ function subscribe(onChange: () => void) {
 
 /** The hash keeps Back, reload and links working without a routing library. */
 export function App() {
-  const route = useSyncExternalStore(subscribe, () => window.location.hash);
-  const page = findPage(route);
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  const [route = "", query] = hash.split("?");
+  const focus = new URLSearchParams(query).get("focus");
+  const page = findPage(route, isFocus(focus) ? focus : null);
   if (!page) return <HomePage />;
   return (
     <SignIn>
