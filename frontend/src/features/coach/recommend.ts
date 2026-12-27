@@ -3,7 +3,7 @@
  * the same answer, and nothing is stored: deleting the results deletes the advice.
  */
 import type { ProgressItem } from "../../services/api";
-import { fromSaved } from "../pose/saved";
+import { fromSaved } from "../results/saved";
 import { type Focus, focusOfGoal, measure, type Measures, observe, priority } from "./feedback";
 
 /** Older attempts say less about what to do now. */

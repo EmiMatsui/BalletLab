@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { getTechniques, isSignInProblem, type UserApi } from "../../services/api";
-import { LoadStatus } from "../LoadStatus";
-import { describe, useLoad } from "../useLoad";
+import { LoadStatus } from "../../shared/LoadStatus";
+import { describe, useLoad } from "../../shared/useLoad";
 import { count, formatDate, sessionTitle, STATUSES } from "./labels";
 
 interface Props {

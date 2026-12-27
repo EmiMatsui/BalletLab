@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { UserApi, Video } from "../../services/api";
-import { ConfirmDelete } from "../ConfirmDelete";
-import { describe } from "../useLoad";
+import { ConfirmDelete } from "../../shared/ConfirmDelete";
+import { describe } from "../../shared/useLoad";
 
 interface Props {
   api: UserApi;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, type UserApi } from "../../services/api";
-import { videoType } from "./videoFile";
+import { videoType } from "../../shared/videoFile";
 
 type State =
   | { name: "sending" }

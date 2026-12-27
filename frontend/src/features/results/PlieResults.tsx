@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { Plie } from "../coach/feedback";
 import { PlieFeedback } from "../coach/PlieFeedback";
-import { type Legs, type PlieAnalysis, type Problem, roundDegrees, unrecognizedMs } from "./plie";
+import { type Legs, type PlieAnalysis, type Problem, roundDegrees, unrecognizedMs } from "../motion/plie";
 import { Timeline } from "./Timeline";
 
 const PROBLEMS: Record<Problem, string> = {
@@ -110,8 +110,8 @@ export function PlieNotes() {
       <p className="detail">
         Only pliés that start and end standing, with both knees bending, are counted. &ldquo;At the
         bottom&rdquo; is the time within 5° of the lowest point, so it is more than zero even without
-        a pause. A straight leg is 0°. The bend is measured in the flat picture, so a knee that
-        points towards the camera looks straighter than it is.
+        a pause. A straight leg is 0°. The bend is worked out from how much shorter your legs
+        look than when you stand, so keep the camera still and level.
       </p>
       <p className="detail">
         These are estimates. They have not been checked against real dancers, and they do not judge

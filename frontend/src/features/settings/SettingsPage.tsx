@@ -6,9 +6,9 @@ import {
   type ProfileUpdate,
   type UserApi,
 } from "../../services/api";
-import { ConfirmDelete } from "../ConfirmDelete";
-import { LoadStatus } from "../LoadStatus";
-import { describe, useLoad } from "../useLoad";
+import { ConfirmDelete } from "../../shared/ConfirmDelete";
+import { LoadStatus } from "../../shared/LoadStatus";
+import { describe, useLoad } from "../../shared/useLoad";
 
 const MAX_GOALS = 10;
 const LEVELS: { value: NonNullable<Profile["experience_level"]>; label: string }[] = [

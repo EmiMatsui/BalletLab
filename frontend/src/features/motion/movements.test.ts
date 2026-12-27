@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { bothLegs, divideVideo, findMovements, largest } from "./movements";
+import { bothLegs } from "./legs";
+import { findMovements } from "./movements";
+import { divideVideo, largest } from "./parts";
 import { film, lift, mirrored, plie, releve, repeat, retire, type Shape } from "./testBody";
 
 const times = (n: number, shape: Shape) => Array.from({ length: n }, () => shape);
@@ -34,6 +36,8 @@ test.each<[string, Shape]>([
   ["a jump with pointed feet", { air: 0.6, rise: [0.4, 0.4] }],
   ["a quick jump from a bend", { air: 0.3, rise: [0.3, 0.3] }],
   ["moving sideways", { move: 1 }],
+  ["heels rising while the body stays down", releve(0.15, 40)],
+  ["a foot far above the other knee", { thigh: [165, 0], knee: [165, 0] }],
 ])("does not name %s", (_, shape) => {
   expect(names(times(3, shape))).toEqual([]);
   expect(names(times(3, shape), 900)).toEqual([]);
@@ -68,6 +72,33 @@ test("legs that always look a little bent are not called bent", () => {
     expect(rep.workingBend).toBeLessThan(3);
     expect(rep.supportingBend).toBeLessThan(3);
   }
+});
+
+/** Turns the left leg towards the camera, so that this share of its sideways reach shows. */
+function turned(shape: Shape, shown: number) {
+  const poses = film(repeat(times(3, shape)));
+  for (const { landmarks } of poses.frames) {
+    const hip = landmarks?.[23]?.x ?? 0;
+    for (const id of [25, 27, 31]) {
+      const mark = landmarks?.[id];
+      if (mark) mark.x = hip + (mark.x - hip) * shown;
+    }
+  }
+  return findMovements(poses);
+}
+
+test("a leg that points partly at the camera gets its real height and name", () => {
+  // In the picture this battement of 60 degrees looks like a tendu of 38.
+  for (const shown of [1, 0.7, 0.45]) {
+    const reps = turned(lift(60), shown);
+    expect(reps.map((r) => r.movement)).toEqual(["battement", "battement", "battement"]);
+    expect(Math.abs((reps[0]?.height ?? 0) - 60)).toBeLessThan(3);
+  }
+});
+
+test("a leg that points mostly at the camera gets no name", () => {
+  expect(turned(lift(60), 0.3)).toEqual([]); // it looks like a tendu of 27 degrees
+  expect(turned(lift(80), 0.4)).toEqual([]);
 });
 
 test("only the wanted movement is looked for", () => {

@@ -38,8 +38,8 @@ try {
     await page.setInputFiles("input", join(videos, file));
     // Text, so that no build tool rewrites the imports. The app's server provides them.
     const { versions: used, ...result } = await page.evaluate(`(async () => {
-      const { findPoses, POSE_MODEL, PoseError } = await import("/src/features/pose/poses.ts");
-      const { analysePlie, SETTINGS, unrecognizedMs } = await import("/src/features/pose/plie.ts");
+      const { findPoses, POSE_MODEL, PoseError } = await import("/src/features/motion/poses.ts");
+      const { analysePlie, SETTINGS, unrecognizedMs } = await import("/src/features/motion/plie.ts");
       const versions = { engine_version: SETTINGS.version, model_version: POSE_MODEL };
       const nothing = { legs: null, repetitions: [], longest_gap_ms: 0, lost_ms: 0 };
       const url = URL.createObjectURL(document.querySelector("input").files[0]);

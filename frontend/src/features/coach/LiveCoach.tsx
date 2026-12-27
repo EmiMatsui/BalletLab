@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { analysePlie, SETTINGS } from "../pose/plie";
-import { legVisible, type LivePoses, openLivePoses, PoseError, type PoseFrame } from "../pose/poses";
-import { Skeleton } from "../pose/Skeleton";
+import { analysePlie, SETTINGS } from "../motion/plie";
+import { legVisible, type LivePoses, openLivePoses, PoseError, type PoseFrame } from "../motion/poses";
+import { Skeleton } from "../results/Skeleton";
 import { createCues } from "./cues";
 import { say, stopSpeaking } from "./speech";
 

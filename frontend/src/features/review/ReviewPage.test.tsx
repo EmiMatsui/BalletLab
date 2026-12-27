@@ -1,17 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { UserApi } from "../../services/api";
-import { findPoses, type Poses } from "../pose/poses";
-import { film, lift, plie, releve, repeat } from "../pose/testBody";
-import { openVideoFile, VideoFileError } from "../practice/videoFile";
+import { findPoses, type Poses } from "../motion/poses";
+import { film, lift, plie, releve, repeat } from "../motion/testBody";
+import { openVideoFile, VideoFileError } from "../../shared/videoFile";
 import { ReviewPage } from "./ReviewPage";
 
-vi.mock("../practice/videoFile", async (original) => ({
-  ...(await original<typeof import("../practice/videoFile")>()),
+vi.mock("../../shared/videoFile", async (original) => ({
+  ...(await original<typeof import("../../shared/videoFile")>()),
   openVideoFile: vi.fn(),
 }));
-vi.mock("../pose/poses", async (original) => ({
-  ...(await original<typeof import("../pose/poses")>()),
+vi.mock("../motion/poses", async (original) => ({
+  ...(await original<typeof import("../motion/poses")>()),
   findPoses: vi.fn(),
 }));
 

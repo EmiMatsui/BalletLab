@@ -6,9 +6,9 @@
 |---|---|
 | Knee angle, landmark validity | Implemented |
 | Plié phases and repetitions, from a finished recording | Implemented |
-| Body positions from a finished video, in the browser (`frontend/src/features/pose`) | Implemented |
+| Body positions from a finished video, in the browser (`frontend/src/features/motion`) | Implemented |
 | Body-relative and camera-relative views, other features | Proposed for v0.3 |
-| The same calculations in the browser (`frontend/src/features/pose/plie.ts`) | Implemented |
+| The same calculations in the browser (`frontend/src/features/motion/plie.ts`) | Implemented |
 | Storing results, with permission | Implemented |
 | Technique registry file | Proposed for the second technique |
 | Live counting (`frontend/src/features/coach/LiveCoach.tsx`) | Implemented |
@@ -75,7 +75,15 @@ The code works on a finished recording, so it can wait until a movement ends bef
 2. Smooth with a median over 100 ms on either side. Break the recording where tracking is lost for more than 250 ms.
 3. Take the dancer's own standing position as the starting level. If they never stand, measure nothing.
 4. Follow each movement from standing back to standing. The bottom is everything within 5 degrees of the lowest point.
-5. Leave as *unknown* any movement that is cut off, too small, too short, rises and sinks again, or bends mostly one leg.
+5. Leave as *unknown* any movement that is cut off, too small, too short, rises and sinks again, bends mostly one leg, leaves the hips where they are, or moves one foot away from the other.
+
+### How deep a plié is
+
+The knee angle in the picture shows *when* the knees bend, but not how far: a turned-out knee that points at the camera looks straight. The depth comes from the distance between hip and ankle instead. With a thigh and lower leg of about equal length:
+
+`bend = 2 · arccos(distance at the bottom / distance when straight)`
+
+That distance is almost vertical, so it shrinks by the same share wherever the camera stands. The two legs are averaged. The hips must also sink by at least 30% of what the bend would give. Without that check, one visible leg lifted into a retiré looked like a plié (ADR-36).
 
 - **Hysteresis**: different thresholds to enter and leave a state, so noise near one threshold does not cause flicker.
 - **Dwell time**: a change must last a minimum time in milliseconds, not frames.
@@ -91,7 +99,9 @@ The settings carry a version. The database stores it with the technique, and a t
 
 ### Limits
 
-- Angles are as seen in the flat picture. A knee that bends towards the camera looks straighter than it is, so the camera view matters.
+- The camera must be level and still. A tilted camera, or a dancer who moves towards it during a plié, changes the lengths.
+- Small bends are less exact than deep ones, because a leg gets only 3% shorter in the first 30 degrees.
+- Feet far apart, seen from the side, make a plié look a little deeper than it is.
 - It finds knee bends, so it cannot tell a plié from a squat. The dancer names the technique.
 - Quick pliés measure 1 to 3 degrees too shallow because of the smoothing. Those that last less than half a second are not counted.
 - The page shows bends to the nearest 5 degrees, so that it does not suggest more accuracy than it has.
@@ -101,9 +111,24 @@ On 2026-12-23, 12 synthetic recordings of four pliés were counted correctly in 
 
 On 2026-12-24, a drawn figure doing three pliés was filmed in Chrome, its positions were found by the app's code, and the plié calculations counted three. The deepest bends were 60, 60 and 92 degrees, where 60, 60 and 90 were drawn. A drawing is much easier than a real dancer.
 
+### Measured on a drawn 3D dancer
+
+`make drawings` draws a dancer in three dimensions, films nine movements from nine sides, and compares the app's answers with the known ones. On 2026-12-26, with the same pictures:
+
+| | Old rules | New rules |
+|---|---|---|
+| Movements found, of 144 | 96 | 104 |
+| Given a wrong name | 16 | 3 |
+| Error of the knee bend in pliés | typically 30°, at most 54° | typically 6°, at most 18° |
+| Error of the leg angle | typically 8°, at most 17° | typically 7°, at most 15° |
+
+The rules were chosen mostly on other camera positions, and on other sizes of movement. **This says nothing about accuracy on real dancers.** Relevés, retirés and movements to the side are still mostly missed from the side.
+
+The heavier MediaPipe model was tried on two earlier sets of pictures. With the new rules it found 164 of 224 movements with 5 wrong names, and the present one 176 with 1 (ADR-37).
+
 ## Technique registry
 
-The four newer movements are entries in one list in `frontend/src/features/pose/movements.ts`: a number to follow over time, settings, and a test that tells the movement apart from others with the same number. One calculation (`cycles.ts`) finds each departure from rest and return. Plié uses the same calculation. The specification suggests YAML files; code was chosen because the tests that tell movements apart are not just thresholds (ADR-32). The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
+The four newer movements are entries in one list in `frontend/src/features/motion/movements.ts`: a number to follow over time, settings, and a test that tells the movement apart from others with the same number. One calculation (`cycles.ts`) finds each departure from rest and return. Plié uses the same calculation. The specification suggests YAML files; code was chosen because the tests that tell movements apart are not just thresholds (ADR-32). The database row stores the version in use. The database already refuses to mark a technique as usable without a version.
 
 ## Alignment
 
@@ -131,16 +156,18 @@ The live coach checks about 15 frames a second while recording, and repeats the 
 
 | Movement | Number followed | What tells it apart |
 |---|---|---|
-| Relevé | Ankles above toes, as a share of the lower leg | The hips go up, and the toes of both feet stay down |
+| Relevé | Ankles above toes, as a share of the lower leg | The hips go up clearly, and the toes of both feet stay down |
 | Tendu | Angle of one leg from vertical, below 45° | The other leg does not lean along, and the knee stays below 60° |
 | Grand battement | The same angle, from 45° | The same |
-| Retiré | Height of one foot, as a share of the lower leg | The knee is bent, and the foot is near the other leg |
+| Retiré | Height of one foot, as a share of the lower leg | The knee is bent, and the foot is near the other leg and not far above its knee |
+
+A leg that points partly at the camera looks both short and low. If between 60% and 90% of its length shows, the real angle is worked out from how far the ankle is below the hip, and that angle decides between a tendu and a battement. If less shows, the movement gets no name, because a straight leg and a bent one look alike there.
 
 Both legs must be visible. For tendu, battement and relevé, the bend of the knees is compared with the same dancer standing. A straight leg looks straight from every direction, so an apparent bend is not caused by the camera's position.
 
 Turns, jumps and arabesques are not included. Turning hides the legs, landing cannot be judged at this frame rate, and one camera cannot measure an arabesque from every side.
 
-**Known limits:** a leg that points at the camera looks lower than it is. A dégagé counts as a tendu, and any straight lift from 45° as a battement. MediaPipe can swap left and right, especially from the side.
+**Known limits:** a leg that points at the camera is not measured, and a low one that points partly at it reads too low. A dégagé counts as a tendu, and any straight lift from 45° as a battement. MediaPipe can swap left and right, especially from the side.
 
 On 2026-12-25, a drawn figure was checked with the real body position model. Legs drawn at 25° and 80° measured 24° and 78°, and knees drawn with 25° to 30° of bend measured 23° to 27°. All repetitions were found in 11 of 12 series of known movements; relevés drawn very small were not found. This says nothing about real dancers.
 

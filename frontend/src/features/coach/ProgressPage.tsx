@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import type { UserApi } from "../../services/api";
 import { count, formatDate } from "../history/labels";
-import { LoadStatus } from "../LoadStatus";
-import { roundDegrees } from "../pose/plie";
-import { useLoad } from "../useLoad";
+import { LoadStatus } from "../../shared/LoadStatus";
+import { roundDegrees } from "../motion/plie";
+import { useLoad } from "../../shared/useLoad";
 import { describeFocus, type Focus } from "./feedback";
 import { type Advice, comparable, type Entry, recommend } from "./recommend";
 import { TrendChart } from "./TrendChart";

@@ -2,10 +2,11 @@ import { useState } from "react";
 import type { UserApi } from "../../services/api";
 import { Explain, type MovementNote } from "../coach/Explain";
 import { noteMovement, WORDS } from "../coach/movementFeedback";
-import { largest, type Movement, MOVEMENTS, type Part, type Rep } from "../pose/movements";
-import { MovementNotes, MovementResults } from "../pose/MovementResults";
-import { roundDegrees } from "../pose/plie";
-import type { Poses } from "../pose/poses";
+import { type Movement, MOVEMENTS, type Rep } from "../motion/movements";
+import { largest, type Part } from "../motion/parts";
+import { MovementNotes, MovementResults } from "../results/MovementResults";
+import { roundDegrees } from "../motion/plie";
+import type { Poses } from "../motion/poses";
 
 type Label = Movement | "other";
 

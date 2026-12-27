@@ -72,6 +72,10 @@
 
 **ADR-35: Performance Review saves nothing.** The table for results fits only pliés, and a general one should wait until the measurements have been checked on real dancers. Cost: a review is gone when the page is closed.
 
+**ADR-36: Depth and lift come from lengths, not from angles in the picture.** An angle in a flat picture depends on where the camera stands. How far the hip is above the ankle does not, so together with the length of the dancer's own leg it gives the real angle. MediaPipe's own 3D positions were tried first, and were about 15° off for the knee where the picture was about 2° off. Results from the old rules cannot be compared with new ones, so the calculation version went from 1 to 2. Cost: the camera must be level and still, and progress starts a new group.
+
+**ADR-37: The standard pose model stays.** Google reports better results for the heavier model on real dance pictures (97.2 against 96.3 PCK@0.2). On our drawings it found fewer movements, mainly because it is less sure of the leg behind. It is also 21 MB larger and slower. Real videos could change this decision.
+
 ## Open questions
 
 | # | Question | Needed by |

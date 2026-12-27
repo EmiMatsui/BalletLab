@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { Plie } from "../coach/feedback";
-import { analysePlie, type PlieAnalysis } from "./plie";
+import { analysePlie, type PlieAnalysis } from "../motion/plie";
 import { PlieResults } from "./PlieResults";
-import { coverage } from "./poses";
+import { coverage } from "../motion/poses";
 import { VideoReview } from "./VideoReview";
 
 interface Props {

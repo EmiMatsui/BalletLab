@@ -2,18 +2,19 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
 import fixtures from "../../../../shared/test_fixtures/plie.json";
-import { findPoses, type Landmark, type Poses } from "../pose/poses";
-import { film, lift, repeat } from "../pose/testBody";
-import { openVideoFile, VideoFileError } from "./videoFile";
-import { COUNTDOWN_S, MAX_RECORDING_S, PracticePage } from "./PracticePage";
+import { findPoses, type Landmark, type Poses } from "../motion/poses";
+import { film, lift, repeat } from "../motion/testBody";
+import { openVideoFile, VideoFileError } from "../../shared/videoFile";
+import { MAX_RECORDING_S } from "./CameraStage";
+import { COUNTDOWN_S, PracticePage } from "./PracticePage";
 
-vi.mock("./videoFile", async (original) => ({
-  ...(await original<typeof import("./videoFile")>()),
+vi.mock("../../shared/videoFile", async (original) => ({
+  ...(await original<typeof import("../../shared/videoFile")>()),
   openVideoFile: vi.fn(), // jsdom cannot read videos; the browser tests cover this
 }));
 
-vi.mock("../pose/poses", async (original) => ({
-  ...(await original<typeof import("../pose/poses")>()),
+vi.mock("../motion/poses", async (original) => ({
+  ...(await original<typeof import("../motion/poses")>()),
   findPoses: vi.fn(),
 }));
 const coach = vi.hoisted((): { settle: (settled: boolean) => void } => ({ settle: () => undefined }));

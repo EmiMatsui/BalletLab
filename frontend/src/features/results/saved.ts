@@ -1,6 +1,6 @@
 import type { AnalysisResult, SavedAnalysis } from "../../services/api";
-import { type PlieAnalysis, SETTINGS } from "./plie";
-import { POSE_MODEL } from "./poses";
+import { type PlieAnalysis, SETTINGS } from "../motion/plie";
+import { POSE_MODEL } from "../motion/poses";
 
 /**
  * What the server receives when the dancer saves measurements: the pliés, and what

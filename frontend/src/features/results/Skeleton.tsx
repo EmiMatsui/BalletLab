@@ -1,4 +1,4 @@
-import { isClear, type Landmark } from "./poses";
+import { isClear, type Landmark } from "../motion/poses";
 
 const BONES = [
   [11, 12], [11, 23], [12, 24], [23, 24], // body

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { ApiError, type UserApi } from "../../services/api";
-import type { PlieAnalysis } from "../pose/plie";
+import type { PlieAnalysis } from "../motion/plie";
 import { SaveResults } from "./SaveResults";
 
 const analysis: PlieAnalysis = {

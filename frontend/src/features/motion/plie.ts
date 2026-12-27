@@ -10,7 +10,7 @@ import { isClear, MAX_GAP_MS, MIN_VISIBILITY, type PoseFrame, type Poses } from 
 
 /** Settings for detecting movement. None of them describes a good plié. */
 export const SETTINGS = {
-  version: "1",
+  version: "2",
   minVisibility: MIN_VISIBILITY,
   minCoverage: 0.6,
   maxGapMs: MAX_GAP_MS,
@@ -24,6 +24,8 @@ export const SETTINGS = {
   bottomBand: 5,
   maxReversal: 15,
   minLegRatio: 0.5,
+  minSinking: 0.3,
+  maxFootTravel: 0.2,
 };
 
 export type Problem = "legs_not_visible" | "tracking_too_broken" | "no_standing_position";
@@ -57,6 +59,11 @@ export interface PlieAnalysis {
 interface Leg {
   bend: number;
   visibility: number;
+  /** Places in pixels. A larger y is lower. */
+  hip: { x: number; y: number };
+  ankle: { x: number; y: number };
+  /** From hip to ankle in pixels, so a bent leg is short. */
+  length: number;
 }
 
 /** The same settings, in the words of the shared calculation. */
@@ -102,18 +109,15 @@ export function analysePlie(poses: Poses): PlieAnalysis {
       piece,
       standing,
       CYCLES,
-      ({ all, peak, highest }) => {
-        if (all[0].at.length === 2) {
-          // In a plié both legs bend. In a step mostly one does.
-          const [a, b] = [0, 1].map((n) => median(peak.map((s) => s.at[n]?.bend ?? NaN)));
-          if (Math.min(a ?? NaN, b ?? NaN) < SETTINGS.minLegRatio * Math.max(a ?? NaN, b ?? NaN)) return;
-        }
+      ({ all, peak, top }) => {
+        const depth = depthOf(all, top, standing);
+        if (depth === null) return;
         const found: Repetition = {
           startMs: all[0].ms,
           bottomStartMs: peak[0].ms,
           bottomEndMs: last(peak).ms,
           endMs: last(all).ms,
-          maxBendDeg: highest,
+          maxBendDeg: depth,
           confidence: Math.min(...all.flatMap((s) => s.at.map((leg) => leg.visibility))),
         };
         repetitions.push(found);
@@ -133,6 +137,40 @@ export function analysePlie(poses: Poses): PlieAnalysis {
     phases: fillUnknown(known, frames),
     repetitions,
   };
+}
+
+/** The deepest knee bend, or null if the legs do not move as in a plié. */
+function depthOf(all: Samples<Leg[]>, top: Sample<Leg[]>, standing: number): number | null {
+  const deepest = all.filter(({ ms }) => Math.abs(ms - top.ms) <= SETTINGS.smoothingMs);
+  let longest = 0;
+  const bends: number[] = [];
+  for (const [n, before] of all[0].at.entries()) {
+    const after = last(all).at[n] ?? before;
+    const middle = (of: (leg: Leg) => number) => median(deepest.map((s) => of(s.at[n] ?? before)));
+    const full = (straight(before) + straight(after)) / 2;
+    const shown = Math.min(1, middle((leg) => leg.length) / full);
+    const sinking = middle((leg) => leg.hip.y) - (before.hip.y + after.hip.y) / 2;
+    if (sinking < SETTINGS.minSinking * full * (1 - shown)) return null;
+    bends.push((2 * Math.acos(shown) * 180) / Math.PI);
+    longest = Math.max(longest, full);
+  }
+  if (Math.min(...bends) < SETTINGS.minLegRatio * Math.max(...bends)) return null;
+  const apart = median(deepest.map((s) => footTravel(all[0].at, s.at)));
+  if (apart > SETTINGS.maxFootTravel * longest) return null;
+  const depth = bends.reduce((sum, bend) => sum + bend, 0) / bends.length;
+  return depth - standing >= SETTINGS.minDepth ? depth : null;
+}
+
+/** How long a nearly straight leg would look if it were quite straight. */
+const straight = ({ length, bend }: Leg) => length / Math.cos((bend * Math.PI) / 360);
+
+/** How far one foot moved away from the other, in pixels. Zero when only one leg is seen. */
+function footTravel([a, b]: Leg[], [c, d]: Leg[]): number {
+  if (!a || !b || !c || !d) return 0;
+  return Math.hypot(
+    d.ankle.x - c.ankle.x - (b.ankle.x - a.ankle.x),
+    d.ankle.y - c.ankle.y - (b.ankle.y - a.ankle.y),
+  );
 }
 
 /** To 5 degrees, because single degrees would suggest more accuracy than there is. */
@@ -176,6 +214,9 @@ export function measureLeg(
   return {
     bend: 180 - (Math.acos(cosine) * 180) / Math.PI,
     visibility: Math.min(hip.visibility, knee.visibility, ankle.visibility),
+    hip: { x: hip.x * width, y: hip.y * height },
+    ankle: { x: ankle.x * width, y: ankle.y * height },
+    length: Math.hypot((ankle.x - hip.x) * width, (ankle.y - hip.y) * height),
   };
 }
 
@@ -188,7 +229,7 @@ function chooseLegs(poses: Poses): { legs: Legs; samples: Samples<Leg[]> } | nul
     const ms = frame.timestampMs;
     const a = measureLeg(frame, LEFT, poses);
     const b = measureLeg(frame, RIGHT, poses);
-    if (a && b) both.push({ ms, value: (a.bend + b.bend) / 2, at: [a, b] });
+    if (a && b) both.push({ ms, value: Math.max(a.bend, b.bend), at: [a, b] });
     if (a) left.push({ ms, value: a.bend, at: [a] });
     if (b) right.push({ ms, value: b.bend, at: [b] });
   }

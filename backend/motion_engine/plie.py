@@ -1,10 +1,13 @@
 """Finds pliés in a finished recording and divides each into phases.
 
-It measures and does not judge. Angles are as seen in the flat picture: a knee
-that bends towards the camera looks straighter than it is. It finds knee bends
-that start and end standing, so it cannot tell a plié from a squat.
+It measures and does not judge. A knee that bends towards the camera looks
+straight, so the picture only shows when the knees bend. How far they bend comes from
+the distance between hip and ankle, which gets shorter by the same share wherever
+the camera stands, if the camera is level and still. It finds knee bends
+that start and end standing and in which the hips go down, so it cannot tell a
+plié from a squat.
 
-frontend/src/features/pose/plie.ts is a copy for the browser. Change both, then
+frontend/src/features/motion/plie.ts is a copy for the browser. Change both, then
 run `make fixtures`.
 """
 
@@ -12,6 +15,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
+from math import acos, cos, degrees, dist, radians
 from statistics import median
 
 from motion_engine import pose
@@ -25,7 +29,7 @@ class PlieSettings:
     They were chosen on synthetic movement and still need checking on real dancers.
     """
 
-    version: str = "1"  # stored with the technique; raise it when a setting changes
+    version: str = "2"  # stored with the technique; raise it when a setting changes
     min_visibility: float = 0.5
     min_coverage: float = 0.6  # share of frames in which the legs must be measurable
     max_gap_ms: float = 250  # a longer gap breaks the recording into separate pieces
@@ -41,6 +45,11 @@ class PlieSettings:
     bottom_band: float = 5  # the bottom is everything this close to the lowest point
     max_reversal: float = 15  # rising and sinking again by this much is not one plié
     min_leg_ratio: float = 0.5  # in a plié both legs bend; in a step mostly one does
+    # The hips must sink by this share of what the knee bend would give. When one leg is
+    # lifted, its knee bends as much, but the hips stay where they are.
+    min_sinking: float = 0.3
+    # As a share of the leg. The feet stay in place, and in a tendu one goes away.
+    max_foot_travel: float = 0.2
 
 
 class State(StrEnum):
@@ -95,6 +104,13 @@ class PlieAnalysis:
 class _Leg:
     bend: float
     visibility: float
+    hip: pose.Point  # in pixels, and a larger second number is lower
+    ankle: pose.Point
+
+    @property
+    def length(self) -> float:
+        """From hip to ankle in the picture, so a bent leg is short."""
+        return dist(self.hip, self.ankle)
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +167,8 @@ def _measure_leg(frame: PoseFrame, leg: Legs, settings: PlieSettings) -> _Leg | 
     angle = joint_angle(hip, knee, ankle)
     if angle is None:
         return None
-    return _Leg(180 - angle, min(frame.landmarks[i].visibility for i in ids))
+    visibility = min(frame.landmarks[i].visibility for i in ids)
+    return _Leg(180 - angle, visibility, hip, ankle)
 
 
 def _choose_legs(
@@ -159,7 +176,8 @@ def _choose_legs(
 ) -> tuple[Legs | None, list[_Sample]]:
     """Use the same legs for the whole recording.
 
-    Changing between one leg and the average of two would look like movement.
+    Changing between one leg and two would look like movement. With two, the knee that
+    looks more bent counts, because the other may be pointing at the camera.
     """
     left = [_measure_leg(frame, Legs.LEFT, settings) for frame in frames]
     right = [_measure_leg(frame, Legs.RIGHT, settings) for frame in frames]
@@ -167,7 +185,7 @@ def _choose_legs(
     single: dict[Legs, list[_Sample]] = {Legs.LEFT: [], Legs.RIGHT: []}
     for frame, a, b in zip(frames, left, right, strict=True):
         if a and b:
-            both.append(_Sample(frame.timestamp_ms, (a.bend + b.bend) / 2, (a, b)))
+            both.append(_Sample(frame.timestamp_ms, max(a.bend, b.bend), (a, b)))
         for leg, value in ((Legs.LEFT, a), (Legs.RIGHT, b)):
             if value:
                 single[leg].append(_Sample(frame.timestamp_ms, value.bend, (value,)))
@@ -247,17 +265,54 @@ def _divide(movement: list[_Sample], standing: float, settings: PlieSettings) ->
         return None
     in_bottom = [i for i, bend in enumerate(bends) if bend >= deepest - settings.bottom_band]
     bottom = movement[in_bottom[0] : in_bottom[-1] + 1]
-    if len(movement[0].legs) == 2:
-        first, second = (median(s.legs[n].bend for s in bottom) for n in (0, 1))
-        if min(first, second) < settings.min_leg_ratio * max(first, second):
-            return None
+    depth = _depth(movement, lowest, standing, settings)
+    if depth is None:
+        return None
     return Repetition(
         Phase(State.DESCENDING, start, bottom[0].ms),
         Phase(State.BOTTOM, bottom[0].ms, bottom[-1].ms),
         Phase(State.ASCENDING, bottom[-1].ms, end),
-        deepest,
+        depth,
         min(leg.visibility for sample in movement for leg in sample.legs),
     )
+
+
+def _depth(
+    movement: list[_Sample], lowest: int, standing: float, settings: PlieSettings
+) -> float | None:
+    """The deepest knee bend, or None if the legs do not move as in a plié."""
+    at = movement[lowest].ms
+    deepest = [s.legs for s in movement if abs(s.ms - at) <= settings.smoothing_ms]
+    longest = 0.0
+    bends = []
+    for n in range(len(movement[0].legs)):
+        before, after = movement[0].legs[n], movement[-1].legs[n]
+        full = (_straight(before) + _straight(after)) / 2
+        shown = min(1, median(legs[n].length for legs in deepest) / full)
+        sinking = median(legs[n].hip[1] for legs in deepest) - (before.hip[1] + after.hip[1]) / 2
+        if sinking < settings.min_sinking * full * (1 - shown):
+            return None
+        bends.append(2 * degrees(acos(shown)))
+        longest = max(longest, full)
+    if min(bends) < settings.min_leg_ratio * max(bends):
+        return None
+    if len(bends) == 2:
+        apart = median(_travel(movement[0].legs, legs) for legs in deepest)
+        if apart > settings.max_foot_travel * longest:
+            return None
+    depth = sum(bends) / len(bends)
+    return depth if depth - standing >= settings.min_depth else None
+
+
+def _straight(leg: _Leg) -> float:
+    """How long a nearly straight leg would look if it were quite straight."""
+    return leg.length / cos(radians(leg.bend / 2))
+
+
+def _travel(before: tuple[_Leg, ...], now: tuple[_Leg, ...]) -> float:
+    """How far one foot moved away from the other, in pixels."""
+    apart = [[a - b for a, b in zip(p.ankle, q.ankle, strict=True)] for p, q in (before, now)]
+    return dist(*apart)
 
 
 def _reversal(rising: list[float]) -> float:

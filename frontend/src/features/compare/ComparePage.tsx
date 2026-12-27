@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Capabilities, getCapabilities } from "../../services/api";
-import { analysePlie, bendCurve, type PlieAnalysis, roundDegrees } from "../pose/plie";
-import { findPoses, frameAt, PoseError, type Poses } from "../pose/poses";
-import { Skeleton } from "../pose/Skeleton";
-import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "../practice/videoFile";
+import { analysePlie, bendCurve, type PlieAnalysis, roundDegrees } from "../motion/plie";
+import { findPoses, frameAt, PoseError, type Poses } from "../motion/poses";
+import { Skeleton } from "../results/Skeleton";
+import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "../../shared/videoFile";
 import { align, type Curve, resample } from "./align";
 
 const POINTS = 60;

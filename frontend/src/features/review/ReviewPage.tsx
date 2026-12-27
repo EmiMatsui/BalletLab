@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { type Capabilities, getCapabilities, type UserApi } from "../../services/api";
-import { divideVideo, type Part } from "../pose/movements";
-import { coverage } from "../pose/poses";
-import { VideoReview } from "../pose/VideoReview";
-import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "../practice/videoFile";
+import { divideVideo, type Part } from "../motion/parts";
+import { coverage } from "../motion/poses";
+import { VideoReview } from "../results/VideoReview";
+import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "../../shared/videoFile";
 import { Sequence } from "./Sequence";
 
 interface Props {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, type UserApi } from "../../services/api";
-import type { PlieAnalysis } from "../pose/plie";
-import { toResult } from "../pose/saved";
+import type { PlieAnalysis } from "../motion/plie";
+import { toResult } from "../results/saved";
 
 type State = { name: "saving" } | { name: "saved" } | { name: "failed"; message: string };
 

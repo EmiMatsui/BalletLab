@@ -1,45 +1,8 @@
-# Python cache
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Virtual environments
-venv/
-env/
-.venv/
-
-# IDE files
-.vscode/
-.idea/
-
-# OS files
-.DS_Store
-
-# FastAPI / build artifacts
-*.log
-*.sqlite3
-
-# Compiled files
-*.so
-
-# .gitignore の最後に追加
+# Secrets and local settings
 .env
-
-# Ballet Lab 2.0
 .env.*
 !.env.example
-node_modules/
-*.tsbuildinfo
-dist/
-playwright-report/
-test-results/
-.mypy_cache/
-.pytest_cache/
-.ruff_cache/
 .dev-auth/
-
-# Copied and downloaded by frontend/scripts/pose-files.mjs
-/frontend/public/pose/
 
 # Video never goes into Git: recordings are private or need permission
 /local-reference/
@@ -47,3 +10,31 @@ test-results/
 *.mp4
 *.mov
 *.webm
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+env/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# JavaScript
+node_modules/
+dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+# Copied and downloaded by frontend/scripts/pose-files.mjs
+/frontend/public/pose/
+
+# Editors, systems and logs
+.vscode/
+.idea/
+.DS_Store
+*.log
+*.sqlite3

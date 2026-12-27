@@ -5,7 +5,7 @@ import { ProgressPage } from "./features/coach/ProgressPage";
 import { ComparePage } from "./features/compare/ComparePage";
 import { SessionPage } from "./features/history/SessionPage";
 import { SessionsPage } from "./features/history/SessionsPage";
-import { HomePage } from "./features/HomePage";
+import { HomePage } from "./features/home/HomePage";
 import { PracticePage } from "./features/practice/PracticePage";
 import { ReviewPage } from "./features/review/ReviewPage";
 import { SettingsPage } from "./features/settings/SettingsPage";

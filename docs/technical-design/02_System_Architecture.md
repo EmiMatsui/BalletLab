@@ -32,6 +32,7 @@ One deployable backend keeps transactions simple, costs one server, and suits on
 | Module | May depend on | Must not depend on |
 |---|---|---|
 | `motion_engine` (started in v0.3) | Standard library; NumPy if v0.6 needs it | FastAPI, the database, the front end |
+| `features/motion`: the browser's calculations | MediaPipe, in `poses.ts` only | React, the server, other features |
 | `features/coach`: `feedback.ts`, `cues.ts`, `recommend.ts` | Measured pliés and saved results | React, the network, storage (ADR-26) |
 | `app` | All of the above | |
 

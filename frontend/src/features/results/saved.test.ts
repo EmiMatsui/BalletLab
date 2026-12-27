@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import packageFile from "../../../package.json";
-import type { PlieAnalysis } from "./plie";
-import { POSE_MODEL } from "./poses";
+import { type PlieAnalysis, SETTINGS } from "../motion/plie";
+import { POSE_MODEL } from "../motion/poses";
 import { toResult } from "./saved";
 
 const analysis: PlieAnalysis = {
@@ -16,7 +16,7 @@ const analysis: PlieAnalysis = {
 
 test("only what the dancer agreed to is sent", () => {
   expect(toResult(analysis)).toEqual({
-    engine_version: "1",
+    engine_version: SETTINGS.version,
     model_version: POSE_MODEL,
     legs: "both",
     repetitions: [

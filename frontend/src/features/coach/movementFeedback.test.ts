@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Rep } from "../pose/movements";
+import type { Rep } from "../motion/movements";
 import { describeHeight, noteMovement, pickNotes } from "./movementFeedback";
 
 const rep = (n: number, changes: Partial<Rep> = {}): Rep => ({

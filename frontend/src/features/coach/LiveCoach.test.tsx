@@ -1,12 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import fixtures from "../../../../shared/test_fixtures/plie.json";
-import { type Landmark, openLivePoses, PoseError } from "../pose/poses";
+import { type Landmark, openLivePoses, PoseError } from "../motion/poses";
 import { LiveCoach } from "./LiveCoach";
 import { say } from "./speech";
 
-vi.mock("../pose/poses", async (original) => ({
-  ...(await original<typeof import("../pose/poses")>()),
+vi.mock("../motion/poses", async (original) => ({
+  ...(await original<typeof import("../motion/poses")>()),
   openLivePoses: vi.fn(),
 }));
 vi.mock("./speech", () => ({ say: vi.fn(), stopSpeaking: vi.fn() }));

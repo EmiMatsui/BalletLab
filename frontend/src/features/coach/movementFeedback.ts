@@ -3,9 +3,10 @@
  * pliés: only differences between the dancer's own repetitions, and knees that bent
  * more than when the same dancer stands. Never a comparison with an ideal.
  */
-import type { Movement, Rep, Side } from "../pose/movements";
-import { roundDegrees } from "../pose/plie";
-import { median, observe, type Plie } from "./feedback";
+import { median } from "../motion/cycles";
+import type { Movement, Rep, Side } from "../motion/movements";
+import { roundDegrees } from "../motion/plie";
+import { observe, type Plie } from "./feedback";
 
 export interface MovementWords {
   /** For headings and counting. */

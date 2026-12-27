@@ -45,9 +45,11 @@ Run `make accuracy` once. It creates the folder and two empty sheets. Put the vi
 | `file`, `plie` | The file name, and 1, 2, 3… |
 | `deepest_s` | When the plié is deepest, in seconds from the start of the video. Needed |
 | `start_s`, `end_s` | When the knees start to bend, and when they are straight again. May be empty |
-| `knee_bend_deg` | The deepest knee bend. May be empty |
+| `knee_bend_deg` | The deepest knee bend. Leave it empty unless the knees open sideways in the picture |
 
 To measure a knee bend, pause at the deepest moment. Hold a protractor on the screen with its centre on the knee, one arm towards the hip joint and the other towards the ankle. **The knee bend is 180 minus that angle**, so a straight leg is 0. If both legs are clear, use their average, as the app does.
+
+**Measure only videos in which the knees open sideways in the picture**, usually those from the front. The app estimates the real bend from how much shorter the legs look. A knee that points at the camera looks straighter on the screen than it is, so your number and the app's would differ even if both were right.
 
 Your own measurements vary too. Measure five pliés again on another day without looking at the first numbers. The app cannot be shown to be more exact than the difference between your two tries.
 

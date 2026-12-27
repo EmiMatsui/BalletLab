@@ -4,7 +4,8 @@
  * Pliés are compared only with the dancer's own others, never with an ideal.
  * Every sentence is made from a number in `Measures`, so it can be checked.
  */
-import { type Repetition, roundDegrees } from "../pose/plie";
+import { median } from "../motion/cycles";
+import { type Repetition, roundDegrees } from "../motion/plie";
 
 export type Plie = Omit<Repetition, "confidence">;
 export type Focus = "keep_depth" | "same_depth" | "tempo" | "way_up";
@@ -98,13 +99,6 @@ const GOAL_WORDS: [Focus, RegExp][] = [
 /** Which focus a goal is about, or null if it is about something that is not measured. */
 export function focusOfGoal(goal: string | null | undefined): Focus | null {
   return GOAL_WORDS.find(([, words]) => words.test(goal ?? ""))?.[0] ?? null;
-}
-
-export function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const half = Math.floor(sorted.length / 2);
-  const upper = sorted[half] ?? NaN;
-  return sorted.length % 2 ? upper : ((sorted[half - 1] ?? NaN) + upper) / 2;
 }
 
 const range = (values: number[]) => Math.max(...values) - Math.min(...values);

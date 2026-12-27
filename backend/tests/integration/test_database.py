@@ -46,7 +46,7 @@ def test_measurable_techniques_are_listed_as_experimental(client: TestClient) ->
         ("tendu", "Tendu", "experimental"),
     ]
     versions = {t["slug"]: t["config_version"] for t in items}
-    assert versions["plie"] == PlieSettings().version
+    assert set(versions.values()) == {PlieSettings().version}
     assert client.get(f"/api/v1/techniques/{items[0]['id']}").json() == items[0]
 
 

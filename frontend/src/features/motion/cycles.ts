@@ -32,6 +32,8 @@ export interface CycleSettings {
 export interface Cycle<T> {
   all: Samples<T>;
   peak: Samples<T>;
+  /** The moment of the highest value. */
+  top: Sample<T>;
   highest: number;
 }
 
@@ -131,7 +133,7 @@ function divide<T>(all: Samples<T>, rest: number, settings: CycleSettings): Cycl
   if (Math.max(leaving, returning) > settings.maxReversal) return null;
   const near = (value: number) => value >= highest - settings.peakBand;
   const peak = all.slice(values.findIndex(near), values.findLastIndex(near) + 1) as Samples<T>;
-  return { all, peak, highest };
+  return { all, peak, top: all[top] ?? all[0], highest };
 }
 
 /** The largest drop in a series that should only rise. */

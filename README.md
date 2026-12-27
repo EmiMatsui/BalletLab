@@ -50,12 +50,16 @@ make e2e         # browser test against the running app
 
 `make accuracy` compares the app with pliés that you counted and measured by hand. [How to film and compare](docs/accuracy-check.md). It has not been done with real dancers yet.
 
+`make drawings` tests the measurements on a drawn 3D dancer seen from nine sides. It shows whether a change helps, not how well the app works on real people.
+
 ## Where things are
 
 | Path | Contents |
 |---|---|
 | `backend/` | FastAPI, database models, migrations, tests |
-| `frontend/` | React app and browser tests |
+| `frontend/src/features/` | One folder per page, plus `motion` (calculations), `results` (how they are shown) and `coach` (feedback) |
+| `frontend/src/shared/` | What several pages use |
+| `frontend/e2e/` | Browser tests, one file per subject |
 | `shared/contracts/` | The API contract that both sides use |
 | `docs/` | [Specification](docs/PROJECT_SPECIFICATION.md), [technical design](docs/technical-design/00_Index.md), [v1 audit](docs/audit/v1-repository-audit.md) |
 | `legacy/` | The original proof of concept |

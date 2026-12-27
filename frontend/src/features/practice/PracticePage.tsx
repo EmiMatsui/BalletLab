@@ -1,25 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Capabilities, getCapabilities, getTechniques, isSignInProblem, type ProfileUpdate, type UserApi } from "../../services/api";
+import { openVideoFile, VideoFileError } from "../../shared/videoFile";
 import { describeFocus, type Focus, MIN_PLIES, type Plie } from "../coach/feedback";
-import { LiveCoach } from "../coach/LiveCoach";
+import { WORDS } from "../coach/movementFeedback";
 import { canSpeak } from "../coach/speech";
-import { Explain } from "../coach/Explain";
-import { noteMovement, WORDS } from "../coach/movementFeedback";
-import { bothLegs, findMovements, type Movement, MOVEMENTS, plieReps, type Rep } from "../pose/movements";
-import { MovementNotes, MovementResults } from "../pose/MovementResults";
-import { VideoReview } from "../pose/VideoReview";
-import { type Legs, SETTINGS } from "../pose/plie";
-import { PoseReview } from "../pose/PoseReview";
-import { toResult } from "../pose/saved";
+import type { Movement } from "../motion/movements";
+import type { Legs } from "../motion/plie";
 import { CameraError, closeCamera, isLive, openCamera } from "./camera";
+import { type CameraPhase, CameraStage, MAX_RECORDING_S } from "./CameraStage";
 import { KeepVideo } from "./KeepVideo";
-import { SaveResults } from "./SaveResults";
+import { Measurements } from "./Measurements";
+import { PracticeSetup } from "./PracticeSetup";
 import { type Recording, startRecording } from "./recorder";
-import { ACCEPTED_TYPES, openVideoFile, VideoFileError } from "./videoFile";
 
 export const COUNTDOWN_S = 5;
-/** Keeps a recording, which lives in memory, to a bounded size. */
-export const MAX_RECORDING_S = 60;
 
 type Source = "camera" | "upload";
 
@@ -27,10 +21,7 @@ type Phase =
   | { name: "setup" }
   | { name: "opening" }
   | { name: "checking" }
-  | { name: "ready" }
-  | { name: "countdown"; left: number }
-  | { name: "starting" }
-  | { name: "recording"; seconds: number }
+  | CameraPhase
   | {
       name: "review";
       url: string;
@@ -41,14 +32,15 @@ type Phase =
     }
   | { name: "finished" };
 
+const onCamera = (phase: Phase): phase is CameraPhase =>
+  ["ready", "countdown", "starting", "recording"].includes(phase.name);
+
 interface Props {
   api: UserApi;
   /** Suggested on the Progress page. The dancer can still change it. */
   focus?: Focus | null;
   onSignedOut: (reason: string) => void;
 }
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function PracticePage({ api, focus = null, onSignedOut }: Props) {
   const [phase, setPhase] = useState<Phase>({ name: "setup" });
@@ -69,7 +61,6 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
   const onCoachSettled = useCallback((settled: boolean) => {
     coachSettled.current = settled;
   }, []);
-  const preview = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
   const [attempts, setAttempts] = useState(0);
   // Unknown until loaded. Unknown means nothing is sent.
@@ -402,17 +393,6 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
     }
   }
 
-  const explain = (reps: Rep[]) =>
-    canExplain && (
-      <Explain
-        api={api}
-        notes={noteMovement(reps).map((note) => ({ ...note, movement }))}
-        onSignedOut={onSignedOut}
-      />
-    );
-
-  const showPreview = ["ready", "countdown", "starting", "recording"].includes(phase.name);
-
   return (
     <main>
       <h1>Practice a {WORDS[movement].name}</h1>
@@ -428,141 +408,23 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
       )}
 
       {phase.name === "setup" && (
-        <section aria-label="Set up">
-          <label>
-            Which movement?
-            <select
-              value={movement}
-              disabled={started}
-              onChange={(event) => setMovement(event.target.value as Movement)}
-            >
-              {MOVEMENTS.map((id) => (
-                <option key={id} value={id}>
-                  {WORDS[id].name.charAt(0).toUpperCase() + WORDS[id].name.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {started && <p className="detail">Finish this practice to choose another movement.</p>}
-          <label htmlFor="goal">What do you want to work on? (optional)</label>
-          <input
-            id="goal"
-            list="goals"
-            maxLength={200}
-            value={goal}
-            disabled={started}
-            onChange={(event) => setGoal(event.target.value)}
-          />
-          <datalist id="goals">
-            {goals.map((suggestion) => (
-              <option key={suggestion} value={suggestion} />
-            ))}
-          </datalist>
-          {limits?.storage && (
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={keep}
-                disabled={busy}
-                onChange={(event) => void changeChoice({ keep_raw_video: event.target.checked })}
-              />
-              <span>
-                Keep my videos on the server
-                <span className="detail">
-                  {" "}
-                  Off means nothing is sent. Turning it off does not delete videos you already kept.
-                </span>
-              </span>
-            </label>
-          )}
-          {limits && isPlie && (
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={keepResults}
-                disabled={busy}
-                onChange={(event) => void changeChoice({ keep_derived_data: event.target.checked })}
-              />
-              <span>
-                Save my plié measurements
-                <span className="detail">
-                  {" "}
-                  Saves the number of pliés, how far your knees bent, the times, and which legs were
-                  measured. Not your video or body positions.
-                </span>
-              </span>
-            </label>
-          )}
-          <h2>Record</h2>
-          <p>Place the camera so your whole body, from head to feet, is in the picture.</p>
-          {isPlie ? (
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={coaching}
-                onChange={(event) => setCoaching(event.target.checked)}
-              />
-              <span>
-                Coach me while I record
-                <span className="detail">
-                  {" "}
-                  Counts your pliés and makes short remarks. It runs on this device, and loads about
-                  20 MB the first time.
-                </span>
-              </span>
-            </label>
-          ) : (
-            <p className="detail">
-              {WORDS[movement].filming} You get feedback after recording. The live coach, saved
-              measurements and progress work only with pliés so far.
-            </p>
-          )}
-          {coaching && limits && canSpeak() && (
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={speaking}
-                disabled={busy}
-                onChange={(event) => void changeChoice({ spoken_cues: event.target.checked })}
-              />
-              <span>
-                Say it out loud
-                <span className="detail">
-                  {" "}
-                  Uses an English voice on this device. If there is none, remarks are only shown.
-                </span>
-              </span>
-            </label>
-          )}
-          <button disabled={busy} onClick={() => void turnOnCamera()}>
-            Turn on camera
-          </button>
-          <h2>Or choose a video</h2>
-          {/* The browser's own file button follows the computer's language, so it is
-              hidden and the label is the button. The keyboard still reaches the input. */}
-          <label className="button file">
-            Choose a video from this device
-            <input
-              type="file"
-              accept={ACCEPTED_TYPES.join(",")}
-              disabled={!limits || busy}
-              onChange={(event) => void takeFile(event.target.files?.[0])}
-            />
-          </label>
-          {limits && (
-            <p className="detail">
-              MP4, MOV or WebM, up to {limits.max_seconds} seconds and{" "}
-              {Math.floor(limits.max_bytes / 1_000_000)} MB.
-            </p>
-          )}
-          <div className="actions">
-            {started && (
-              <button className="secondary" disabled={busy} onClick={() => void finish()}>
-                Finish practice
-              </button>
-            )}
-          </div>
-        </section>
+        <PracticeSetup
+          movement={movement}
+          onMovement={setMovement}
+          goal={goal}
+          onGoal={setGoal}
+          goals={goals}
+          limits={limits}
+          started={started}
+          busy={busy}
+          coaching={coaching}
+          onCoaching={setCoaching}
+          choices={{ keep_raw_video: keep, keep_derived_data: keepResults, spoken_cues: speaking }}
+          onChoice={(change) => void changeChoice(change)}
+          onCamera={() => void turnOnCamera()}
+          onFile={(file) => void takeFile(file)}
+          onFinish={() => void finish()}
+        />
       )}
 
       {finishing && <p role="status">Finishing…</p>}
@@ -573,41 +435,16 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
 
       {phase.name === "checking" && <p role="status">Checking the video…</p>}
 
-      {showPreview && (
+      {onCamera(phase) && (
         <section aria-label="Camera">
-          <div className="stage">
-            <video
-              className="mirrored"
-              aria-label="Live camera preview, shown as a mirror"
-              autoPlay
-              muted
-              playsInline
-              ref={(element) => {
-                preview.current = element;
-                if (element && element.srcObject !== stream) element.srcObject = stream;
-              }}
-            />
-            {coaching && (
-              <LiveCoach
-                preview={preview}
-                recording={phase.name === "recording"}
-                goal={goal.trim() || null}
-                speak={speaking}
-                onSettled={onCoachSettled}
-              />
-            )}
-            {phase.name === "countdown" && (
-              <p className="countdown" role="status" aria-label={`Recording in ${phase.left}`}>
-                {phase.left}
-              </p>
-            )}
-            {phase.name === "recording" && (
-              <p className="recording">
-                ● Recording <span role="timer">{clock(phase.seconds)}</span> of{" "}
-                {clock(MAX_RECORDING_S)}
-              </p>
-            )}
-          </div>
+          <CameraStage
+            phase={phase}
+            stream={stream}
+            coaching={coaching}
+            goal={goal.trim() || null}
+            speaking={speaking}
+            onCoachSettled={onCoachSettled}
+          />
           <div className="actions">
             {phase.name === "ready" && (
               <>
@@ -645,64 +482,24 @@ export function PracticePage({ api, focus = null, onSignedOut }: Props) {
       {phase.name === "review" && (
         <section aria-label="Review">
           <h2>Watch it back</h2>
-          {isPlie ? <PoseReview
+          <Measurements
             key={phase.url}
+            api={api}
+            movement={movement}
             url={phase.url}
             maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
             goal={goal.trim() || null}
+            attemptId={phase.attemptId}
+            attemptSaved={phase.save === "saved"}
             previous={previousTo(phase.attemptId)}
-            onMeasured={({ problem: none, legs, repetitions }) => {
-              if (none) return;
-              const found = { attemptId: phase.attemptId, legs, plies: repetitions };
-              setMeasured((all) => [...all, found]);
-            }}
-            after={(analysis) => {
-              const saved = () => {
-                if (!keepResults) return <p className="detail">Your measurements are not saved.</p>;
-                if (!toResult(analysis)) return <p className="detail">There was nothing to save.</p>;
-                // The server accepts results only for an attempt it knows has ended.
-                if (phase.save !== "saved") return null;
-                return (
-                  <SaveResults
-                    api={api}
-                    attemptId={phase.attemptId}
-                    analysis={analysis}
-                    onBusy={setSavingResults}
-                  />
-                );
-              };
-              return (
-                <>
-                  {explain(plieReps(analysis))}
-                  {saved()}
-                </>
-              );
-            }}
-          /> : (
-            <VideoReview<Rep[]>
-              key={phase.url}
-              url={phase.url}
-              maxSeconds={limits?.max_seconds ?? MAX_RECORDING_S}
-              action={`Find my ${WORDS[movement].many}`}
-              explanation={`This finds your body positions and measures your ${WORDS[movement].many}, on your device. The video is not sent anywhere for it. The first time loads about 20 MB.`}
-              failure={`Your ${WORDS[movement].many} could not be measured.`}
-              analyse={(poses) => findMovements(poses, [movement])}
-            >
-              {({ analysis, poses, seek }) =>
-                bothLegs(poses) < SETTINGS.minCoverage ? (
-                  <p>Both legs were not visible for enough of the video, so nothing was measured.</p>
-                ) : (
-                  <>
-                    <MovementResults movement={movement} reps={analysis} onSeek={seek} />
-                    {analysis.length === 0 && <p>{WORDS[movement].filming}</p>}
-                    {explain(analysis)}
-                    <MovementNotes />
-                    <p className="detail">Your measurements are not saved.</p>
-                  </>
-                )
-              }
-            </VideoReview>
-          )}
+            keepResults={keepResults}
+            canExplain={canExplain}
+            onMeasured={(legs, plies) =>
+              setMeasured((all) => [...all, { attemptId: phase.attemptId, legs, plies }])
+            }
+            onSaving={setSavingResults}
+            onSignedOut={onSignedOut}
+          />
           {phase.source === "camera" && (
             <p className="detail">
               This is how others see you, so left and right are swapped compared with the preview.

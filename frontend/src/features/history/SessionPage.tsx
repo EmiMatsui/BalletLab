@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
 import { type AttemptDetail, getTechniques, isSignInProblem, type SavedAnalysis, type UserApi } from "../../services/api";
-import { ConfirmDelete } from "../ConfirmDelete";
-import { LoadStatus } from "../LoadStatus";
-import { describe, useLoad } from "../useLoad";
+import { ConfirmDelete } from "../../shared/ConfirmDelete";
+import { LoadStatus } from "../../shared/LoadStatus";
+import { describe, useLoad } from "../../shared/useLoad";
 import { PlieFeedback } from "../coach/PlieFeedback";
-import { PlieNotes, PlieTable } from "../pose/PlieResults";
-import { fromSaved } from "../pose/saved";
+import { PlieNotes, PlieTable } from "../results/PlieResults";
+import { fromSaved } from "../results/saved";
 import { KeptVideo } from "./KeptVideo";
 import { count, formatDate, sessionTitle, STATUSES } from "./labels";
 

@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { PlieAnalysis } from "./plie";
+import type { PlieAnalysis } from "../motion/plie";
 import { PlieResults } from "./PlieResults";
 import { PoseReview } from "./PoseReview";
-import { coverage, findPoses, frameAt, framePicker, hasGraphicsChip, isClear, type Landmark, PoseError, type Poses } from "./poses";
+import { coverage, findPoses, frameAt, framePicker, hasGraphicsChip, isClear, type Landmark, PoseError, type Poses } from "../motion/poses";
 
-vi.mock("./poses", async (original) => ({
-  ...(await original<typeof import("./poses")>()),
+vi.mock("../motion/poses", async (original) => ({
+  ...(await original<typeof import("../motion/poses")>()),
   findPoses: vi.fn(), // jsdom cannot read videos; the browser tests cover this
 }));
 

@@ -1,5 +1,6 @@
 /** Decides what to say while the dancer is moving. Time is passed in, so tests need not wait. */
-import { type Focus, focusOfGoal, median, type Plie } from "./feedback";
+import { median } from "../motion/cycles";
+import { type Focus, focusOfGoal, type Plie } from "./feedback";
 
 /** Times are in milliseconds. */
 export const CUES = {

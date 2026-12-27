@@ -1,16 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import fixtures from "../../../../shared/test_fixtures/plie.json";
-import { findPoses, type Landmark, type Poses } from "../pose/poses";
-import { openVideoFile, VideoFileError } from "../practice/videoFile";
+import { findPoses, type Landmark, type Poses } from "../motion/poses";
+import { openVideoFile, VideoFileError } from "../../shared/videoFile";
 import { ComparePage } from "./ComparePage";
 
-vi.mock("../pose/poses", async (original) => ({
-  ...(await original<typeof import("../pose/poses")>()),
+vi.mock("../motion/poses", async (original) => ({
+  ...(await original<typeof import("../motion/poses")>()),
   findPoses: vi.fn(),
 }));
-vi.mock("../practice/videoFile", async (original) => ({
-  ...(await original<typeof import("../practice/videoFile")>()),
+vi.mock("../../shared/videoFile", async (original) => ({
+  ...(await original<typeof import("../../shared/videoFile")>()),
   openVideoFile: vi.fn(),
 }));
 

@@ -402,8 +402,8 @@ def render(results: list[Result], measured: dict[str, Any]) -> str:
         "",
         "- Results for these dancers, places and cameras may not hold for others."
         + (" With one dancer, they describe that dancer only." if len(dancers) == 1 else ""),
-        "- Bends are compared as they look in the flat picture, not with the real angle of the "
-        "knee. Measuring by hand is not exact either.",
+        "- The app estimates the real bend, and a protractor measures the one in the picture. They "
+        "are the same only where the knees open sideways. Measuring by hand is not exact either.",
         "- Finished videos were checked, not the live coach.",
         "- It does not show that the feedback is good ballet advice. A teacher must judge that.",
         "",

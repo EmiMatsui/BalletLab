@@ -1,4 +1,4 @@
-import type { Phase } from "./plie";
+import type { Phase } from "../motion/plie";
 
 const LABELS: [Phase["state"], string][] = [
   ["ready", "Standing"],

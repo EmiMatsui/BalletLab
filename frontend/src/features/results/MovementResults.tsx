@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { describeHeight, MIN_REPS, noteMovement, pickNotes, WORDS } from "../coach/movementFeedback";
-import type { Movement, Rep } from "./movements";
-import { roundDegrees } from "./plie";
+import type { Movement, Rep } from "../motion/movements";
+import { roundDegrees } from "../motion/plie";
 
 const seconds = (from: number, to: number) => `${((to - from) / 1000).toFixed(1)} s`;
 const bend = (value: number | null) => (value === null ? "–" : value < 2.5 ? "0°" : `+${roundDegrees(value)}`);
@@ -119,8 +119,9 @@ export function MovementNotes() {
     <div className="plies">
       <p className="detail">
         Your movements are compared only with each other, and your knees with how they look when you
-        stand. &ldquo;Held&rdquo; is the time close to the highest point. Angles are measured in the
-        flat picture, so a leg that points towards or away from the camera looks lower than it is.
+        stand. &ldquo;Held&rdquo; is the time close to the highest point. An angle is
+        less exact when the leg points partly towards or away from the camera, and is not given when
+        it points mostly that way. Keep the camera still and level.
       </p>
       <p className="detail">
         These are estimates. They were tried on drawings, not on real dancers, and no teacher has

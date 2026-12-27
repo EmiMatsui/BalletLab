@@ -6,7 +6,7 @@ import {
   getTechniques,
   type PracticeMode,
   type Technique,
-} from "../services/api";
+} from "../../services/api";
 
 const MODE_LINKS: Partial<Record<PracticeMode["id"], string>> = {
   technique_lab: "#/practice",

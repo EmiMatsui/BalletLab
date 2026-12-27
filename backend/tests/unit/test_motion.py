@@ -2,6 +2,7 @@ import ast
 import json
 import math
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from itertools import pairwise
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 import motion_engine
 from motion_engine import pose
 from motion_engine.plie import Legs, PlieAnalysis, PlieSettings, Problem, State, analyse_plie
-from motion_engine.pose import Landmark, PoseFrame, joint_angle
+from motion_engine.pose import Landmark, Point, PoseFrame, joint_angle
 from scripts.plie_fixtures import answer
 from tests.movement import Bend, film, plies, times, without
 
@@ -263,6 +264,74 @@ def test_bending_one_leg_is_not_a_plie() -> None:
     result = analyse_plie(film(bend, times(duration), right=lambda _: 6))
     assert result.repetitions == ()
     assert [p.state for p in result.phases] == [State.READY, State.UNKNOWN, State.READY]
+
+
+def moved(frames: list[PoseFrame], change: Callable[..., Point]) -> list[PoseFrame]:
+    """Changes where each landmark is, from its number, its place and the time."""
+    return [
+        PoseFrame(
+            f.timestamp_ms,
+            f.width,
+            f.height,
+            {
+                i: Landmark(*change(i, m.x, m.y, f.timestamp_ms), m.visibility)
+                for i, m in f.landmarks.items()
+            },
+        )
+        for f in frames
+    ]
+
+
+@pytest.mark.parametrize("shown", [1, 0.7, 0.3, 0])
+def test_depth_does_not_depend_on_which_way_the_knee_points(shown: float) -> None:
+    # One knee points more and more at the camera, until it only looks shorter.
+    bend, duration = plies(2, depth=80)
+    frames = moved(
+        film(bend, times(duration), noise_px=1),
+        lambda i, x, y, _: (0.5 + (x - 0.5) * shown if i == pose.LEFT_KNEE else x, y),
+    )
+    result = analyse_plie(frames)
+    assert result.legs is Legs.BOTH
+    assert [r.max_bend_deg for r in result.repetitions] == pytest.approx([80, 80], abs=3)
+
+
+def test_one_visible_leg_that_is_lifted_is_not_a_plie() -> None:
+    # The knee bends just as much, but the foot comes up and the hips stay.
+    bend, duration = plies(2, depth=90)
+    down = film(bend, times(duration))
+    start = down[0].landmarks[pose.LEFT_HIP].y
+    lifted = [
+        moved([f], lambda _i, x, y, _t, by=start - f.landmarks[pose.LEFT_HIP].y: (x, y + by))[0]
+        for f in down
+    ]
+    side = [without(f, pose.RIGHT_KNEE) for f in lifted]
+    assert analyse_plie(side).legs is Legs.LEFT
+    assert analyse_plie(side).repetitions == ()
+    assert len(analyse_plie([without(f, pose.RIGHT_KNEE) for f in down]).repetitions) == 2
+
+
+@pytest.mark.parametrize(
+    ("depth", "share"),
+    [(100, 0.35), (30, 0.5)],
+    ids=["one leg bends much more", "too shallow on average"],
+)
+def test_two_uneven_legs_are_not_a_plie(depth: float, share: float) -> None:
+    bend, duration = plies(1, depth=depth)
+    result = analyse_plie(
+        film(bend, times(duration), right=lambda t: 6 + (bend(t) - 6) * share, noise_px=0.2)
+    )
+    assert result.legs is Legs.BOTH
+    assert result.repetitions == ()
+
+
+def test_a_foot_that_goes_away_is_not_a_plie() -> None:
+    # A tendu on bent legs lowers the hips and bends both knees.
+    bend, duration = plies(1, depth=90)
+    frames = moved(
+        film(bend, times(duration)),
+        lambda i, x, y, t: (x + (bend(t) - 6) / 84 * 0.07 * (i == pose.LEFT_ANKLE), y),
+    )
+    assert analyse_plie(frames).repetitions == ()
 
 
 def test_a_very_small_bend_is_not_counted() -> None:

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Explanation, isSignInProblem, type UserApi } from "../../services/api";
-import type { Movement } from "../pose/movements";
+import type { Movement } from "../motion/movements";
 import type { Note } from "./movementFeedback";
 
 export interface MovementNote extends Note {

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { SETTINGS } from "./plie";
-import { coverage, findPoses, frameAt, PoseError, type PoseFrame, type Poses } from "./poses";
+import { SETTINGS } from "../motion/plie";
+import { coverage, findPoses, frameAt, PoseError, type PoseFrame, type Poses } from "../motion/poses";
 import { Skeleton } from "./Skeleton";
 
 type State<T> =
